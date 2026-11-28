@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { Dumbbell, Flame, Plus, X } from "lucide-react";
 import { useFitness } from "@/components/fitness-provider";
 import { MetricsPanel } from "@/components/metrics-panel";
+import { ProgressRing } from "@/components/progress-ring";
 import { SmartCapture } from "@/components/smart-capture";
 import { useToast } from "@/components/toast-provider";
 import { WorkoutForm } from "@/components/workout-form";
@@ -78,26 +79,36 @@ export function FitnessView() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-7">
-      <header className="rounded-2xl border border-white/[0.08] bg-gradient-to-br from-indigo-500/15 via-panel/85 to-cyan-500/10 p-5 backdrop-blur-xl">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-300">
-              <Dumbbell className="size-3.5" /> Fitness
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Weekly momentum
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              {hydrated
-                ? `${weekCount} of ${WEEKLY_WORKOUT_GOAL} workouts · ${formatWeekRange(
-                    week.start,
-                    week.end,
-                  )}`
-                : "Loading workouts…"}
-            </p>
+    <div className="mx-auto w-full max-w-4xl space-y-6 sm:space-y-7">
+      <header className="rounded-2xl border border-teal-400/25 bg-gradient-to-br from-teal-500/15 via-panel/85 to-emerald-500/10 p-4 backdrop-blur-xl sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <ProgressRing
+              percent={goalPct}
+              size={52}
+              stroke={5}
+              fromColor="#2dd4bf"
+              toColor="#34d399"
+              label={`${weekCount}/${WEEKLY_WORKOUT_GOAL}`}
+            />
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-300">
+                <Dumbbell className="size-3.5" /> Fitness
+              </p>
+              <h1 className="mt-0.5 text-xl font-bold tracking-tight text-white sm:text-2xl">
+                Weekly momentum
+              </h1>
+              <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                {hydrated
+                  ? `${weekCount} of ${WEEKLY_WORKOUT_GOAL} workouts · ${formatWeekRange(
+                      week.start,
+                      week.end,
+                    )}`
+                  : "Loading workouts…"}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {hydrated && weekCount >= WEEKLY_WORKOUT_GOAL ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300 ring-1 ring-emerald-400/30">
                 <Flame className="size-3.5" /> Weekly goal hit
@@ -106,30 +117,12 @@ export function FitnessView() {
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12]"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/[0.12] sm:flex-none"
             >
               <Plus className="size-3.5" strokeWidth={2.5} />
               Log workout
             </button>
           </div>
-        </div>
-
-        <div className="mt-4 flex items-center gap-3">
-          <div className="flex flex-1 gap-2" aria-hidden>
-            {Array.from({ length: WEEKLY_WORKOUT_GOAL }, (_, index) => (
-              <span
-                key={index}
-                className={`h-2 flex-1 rounded-full transition-all ${
-                  index < weekCount
-                    ? "bg-gradient-to-r from-indigo-400 via-cyan-400 to-emerald-400 shadow-sm shadow-indigo-500/40"
-                    : "bg-white/10"
-                }`}
-              />
-            ))}
-          </div>
-          <span className="text-xs font-semibold tabular-nums text-slate-200">
-            {goalPct}%
-          </span>
         </div>
       </header>
 

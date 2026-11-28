@@ -193,7 +193,7 @@ export function RemindersView() {
             }
             className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${
               nudgeSettings.nudgesEnabled
-                ? "bg-gradient-to-r from-indigo-400 to-cyan-400 text-canvas shadow-sm shadow-indigo-500/25"
+                ? "brand-gradient text-canvas shadow-sm"
                 : "border border-white/15 bg-canvas/60 text-muted"
             }`}
           >
@@ -238,7 +238,7 @@ export function RemindersView() {
                   }
                   className={`rounded-xl border px-3 py-1 text-xs font-medium transition-all ${
                     active
-                      ? "border-indigo-400/60 bg-indigo-500/25 text-white shadow-sm shadow-indigo-500/20"
+                      ? "brand-soft text-white"
                       : "border-white/10 bg-canvas/50 text-muted hover:border-white/20 hover:text-white"
                   }`}
                 >

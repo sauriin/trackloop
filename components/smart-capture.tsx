@@ -299,16 +299,22 @@ export function SmartCapture({
         : EXAMPLES_ALL;
 
   return (
-    <section className="space-y-2.5">
-      <div className="rounded-2xl bg-gradient-to-r from-indigo-500/25 via-cyan-400/20 to-violet-500/25 p-[1px] shadow-xl shadow-black/30 transition-all focus-within:from-indigo-400/60 focus-within:via-cyan-400/50 focus-within:to-violet-400/60">
+    <section className="min-w-0 space-y-2.5">
+      <div
+        className="min-w-0 rounded-2xl p-[1.5px] shadow-2xl shadow-black/40 transition-all"
+        style={{
+          backgroundImage:
+            "linear-gradient(125deg, var(--brand-from), rgba(45,212,191,0.55), var(--brand-to))",
+        }}
+      >
         <form
           onSubmit={handleSubmit}
-          className="rounded-[15px] bg-panel/90 p-3.5 backdrop-blur-xl sm:p-4"
+          className="rounded-[14.5px] bg-panel/95 p-3 backdrop-blur-xl sm:p-4"
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-2.5 sm:gap-3">
             <span
               aria-hidden
-              className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500/30 to-cyan-500/20 text-indigo-300 ring-1 ring-indigo-400/30"
+              className="brand-soft mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl text-white"
             >
               <Sparkles className="size-4" />
             </span>
@@ -327,7 +333,7 @@ export function SmartCapture({
                 }}
                 placeholder={
                   placeholder ??
-                  'Type anything… "Call mom at 6pm", "Drink water every 2 hours", "72.4 kg 8500 steps", "Push day: bench 3x8"'
+                  'Type anything… "Call mom at 6pm", "Drink water every 2 hours", "72.4 kg 8500 steps"'
                 }
                 aria-label="Smart quick add"
                 className="w-full resize-none bg-transparent py-1.5 text-sm leading-relaxed text-white outline-none placeholder:text-muted/65 sm:text-[15px]"
@@ -338,7 +344,7 @@ export function SmartCapture({
               type="submit"
               disabled={parsed.length === 0}
               aria-label="Save entry"
-              className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-400 to-cyan-400 px-3.5 py-2 text-xs font-semibold text-canvas shadow-md shadow-indigo-500/20 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
+              className="brand-gradient mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-canvas shadow-md shadow-black/30 transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <span className="hidden sm:inline">
                 {single?.kind === "complete"
@@ -421,8 +427,8 @@ export function SmartCapture({
               </div>
             </div>
           ) : (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.05] pt-2.5">
-              <span className="text-[11px] font-medium text-muted">Quick try:</span>
+            <div className="no-scrollbar mt-2.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-white/[0.06] pt-2.5 sm:flex-wrap sm:overflow-visible">
+              <span className="shrink-0 text-[11px] font-medium text-muted">Try:</span>
               {examples.map((sample) => (
                 <button
                   key={sample}
@@ -431,12 +437,12 @@ export function SmartCapture({
                     handleChange(sample);
                     inputRef.current?.focus();
                   }}
-                  className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-slate-300 transition-all hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:text-white"
+                  className="shrink-0 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-200 transition-all hover:border-white/25 hover:bg-white/[0.09] hover:text-white"
                 >
                   {sample}
                 </button>
               ))}
-              <span className="ml-auto hidden text-[11px] text-muted/75 sm:inline">
+              <span className="ml-auto hidden shrink-0 text-[11px] text-muted/75 md:inline">
                 Press{" "}
                 <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px]">
                   /

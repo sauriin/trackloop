@@ -59,8 +59,8 @@ export const TaskItem = memo(function TaskItem({
     <li
       className={`group flex items-start gap-3 rounded-2xl border px-3.5 py-3.5 backdrop-blur-md transition-all sm:px-4 ${
         task.done
-          ? "border-white/[0.04] bg-panel/45 opacity-70"
-          : "border-white/[0.08] bg-panel/80 shadow-sm hover:-translate-y-0.5 hover:border-indigo-400/30 hover:bg-panel"
+          ? "border-white/[0.04] bg-panel/45 opacity-65"
+          : "border-white/[0.08] bg-panel/85 shadow-sm hover:-translate-y-0.5 hover:border-white/20 hover:bg-panel"
       }`}
     >
       <button
@@ -71,8 +71,8 @@ export const TaskItem = memo(function TaskItem({
         aria-label={task.done ? `Mark "${task.title}" as open` : `Mark "${task.title}" as done`}
         className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-lg border transition-all ${
           task.done
-            ? "border-transparent bg-gradient-to-br from-indigo-400 to-cyan-400 text-canvas shadow-sm shadow-indigo-500/30"
-            : "border-white/20 bg-canvas/50 text-transparent hover:border-indigo-400"
+            ? "brand-gradient border-transparent text-canvas shadow-sm"
+            : "border-white/20 bg-canvas/60 text-transparent hover:border-white/45"
         }`}
       >
         <Check className="size-3.5" strokeWidth={3} />

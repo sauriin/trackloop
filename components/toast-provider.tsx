@@ -65,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {toast ? (
         <div
           role="status"
-          className="animate-float-in fixed bottom-5 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-indigo-400/35 bg-panel/95 px-4 py-2.5 text-xs text-slate-100 shadow-2xl shadow-black/50 backdrop-blur-xl"
+          className="animate-float-in fixed bottom-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/15 bg-panel/95 px-4 py-2.5 text-xs text-slate-100 shadow-2xl shadow-black/60 backdrop-blur-xl md:bottom-5"
         >
           <span className="min-w-0 flex-1 truncate font-medium">{toast.message}</span>
           {toast.undo ? (
@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 toast.undo?.();
                 dismissToast();
               }}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-500/25 px-2.5 py-1 text-[11px] font-semibold text-indigo-100 ring-1 ring-indigo-400/40 transition-colors hover:bg-indigo-500/40"
+              className="brand-soft inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
             >
               <RotateCcw className="size-3" /> Undo
             </button>

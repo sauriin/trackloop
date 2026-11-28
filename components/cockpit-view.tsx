@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useFitness } from "@/components/fitness-provider";
+import { ProgressRing } from "@/components/progress-ring";
 import { useReminders } from "@/components/reminder-provider";
 import { SmartCapture } from "@/components/smart-capture";
 import { TaskItem } from "@/components/task-item";
@@ -32,6 +33,7 @@ import {
 import { CATEGORIES, CATEGORY_DOT } from "@/lib/types";
 
 const STEP_GOAL = 10_000;
+type MobileSection = "all" | "tasks" | "fitness" | "reminders";
 
 function greetingForHour(hour: number) {
   if (hour < 12) return "Good morning";
@@ -84,6 +86,7 @@ export function CockpitView() {
 
   const { showToast } = useToast();
 
+  const [mobileSection, setMobileSection] = useState<MobileSection>("all");
   const [todayMeta, setTodayMeta] = useState({
     key: "",
     greeting: "Today",
@@ -194,7 +197,11 @@ export function CockpitView() {
     });
   }
 
-  function addQuickReminder(title: string, offsetMinutes: number, repeat: "once" | "interval") {
+  function addQuickReminder(
+    title: string,
+    offsetMinutes: number,
+    repeat: "once" | "interval",
+  ) {
     const nextAt = new Date(Date.now() + offsetMinutes * 60_000).toISOString();
     const created = addReminder({
       title,
@@ -214,35 +221,40 @@ export function CockpitView() {
     })),
   ];
 
+  const showTasks = mobileSection === "all" || mobileSection === "tasks";
+  const showFitness = mobileSection === "all" || mobileSection === "fitness";
+  const showReminders = mobileSection === "all" || mobileSection === "reminders";
+
   return (
-    <div className="space-y-6">
-      {/* Greeting + Overall Momentum */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-5 sm:space-y-6">
+      {/* Hero Greeting + Completion Ring */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           {todayMeta.dateLabel ? (
             <p className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-muted">
-              <Sparkles className="size-3 text-indigo-400" />
+              <Sparkles className="size-3 text-amber-300" />
               {todayMeta.dateLabel}
             </p>
           ) : null}
-          <h1 className="mt-2 bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+          <h1
+            className="mt-2 bg-clip-text text-2xl font-extrabold tracking-tight text-transparent sm:text-3xl"
+            style={{
+              backgroundImage:
+                "linear-gradient(95deg, #ffffff 10%, var(--brand-from) 58%, var(--brand-to) 100%)",
+            }}
+          >
             {todayMeta.greeting}
           </h1>
         </div>
 
         {tasksHydrated && visibleTasks.length > 0 ? (
-          <div className="min-w-[180px] rounded-2xl border border-white/[0.08] bg-panel/75 px-3.5 py-2.5 backdrop-blur-md">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted">Today&apos;s completion</span>
-              <span className="font-semibold tabular-nums text-white">
-                {completionPct}%
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-400 via-cyan-400 to-emerald-400 transition-all duration-300"
-                style={{ width: `${completionPct}%` }}
-              />
+          <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-panel/80 px-3.5 py-2 backdrop-blur-md">
+            <ProgressRing percent={completionPct} size={42} stroke={4} label={`${completionPct}%`} />
+            <div className="text-xs">
+              <p className="font-semibold text-white">Daily progress</p>
+              <p className="text-muted">
+                {doneCount} of {visibleTasks.length} done
+              </p>
             </div>
           </div>
         ) : null}
@@ -250,6 +262,40 @@ export function CockpitView() {
 
       {/* Unified Smart Input */}
       <SmartCapture mode="all" />
+
+      {/* Mobile/Tablet Quick Section Focus Switcher */}
+      <div
+        role="tablist"
+        aria-label="Cockpit sections"
+        className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.08] bg-panel/80 p-1 lg:hidden"
+      >
+        {(
+          [
+            { id: "all", label: "All" },
+            { id: "tasks", label: `Tasks (${counts.all})` },
+            { id: "fitness", label: "Fitness" },
+            { id: "reminders", label: "Alerts" },
+          ] as { id: MobileSection; label: string }[]
+        ).map((tab) => {
+          const active = mobileSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobileSection(tab.id)}
+              className={`truncate rounded-xl px-2 py-1.5 text-xs font-semibold transition-all ${
+                active
+                  ? "brand-soft text-white"
+                  : "text-muted hover:text-white"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
       {storageError ? (
         <div
@@ -271,13 +317,18 @@ export function CockpitView() {
         </div>
       ) : null}
 
-      {/* Unified Two-Column Cockpit */}
-      <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]">
-        {/* LEFT COLUMN: Tasks */}
-        <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-panel/60 p-4 backdrop-blur-xl sm:p-5">
+      {/* Responsive Two-Column Bento Cockpit */}
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[1.2fr_1fr] lg:gap-6">
+        {/* LEFT COLUMN: Tasks (Rose/Coral accent) */}
+        <section
+          className={`${
+            showTasks ? "block" : "hidden lg:block"
+          } min-w-0 space-y-4 rounded-2xl border border-white/[0.08] border-t-rose-400/30 bg-panel/75 p-4 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-5`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold tracking-tight text-white">
+              <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-white">
+                <span className="size-2 rounded-full bg-rose-400" />
                 Tasks
               </h2>
               <p className="text-xs text-muted">
@@ -297,7 +348,7 @@ export function CockpitView() {
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
             {filterTabs.map((tab) => {
               const active = filter === tab.id;
               return (
@@ -305,9 +356,9 @@ export function CockpitView() {
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all ${
                     active
-                      ? "border-indigo-400/50 bg-indigo-500/25 text-white"
+                      ? "brand-soft text-white"
                       : "border-white/[0.08] bg-canvas/50 text-muted hover:border-white/20 hover:text-slate-100"
                   }`}
                 >
@@ -339,7 +390,7 @@ export function CockpitView() {
             </ul>
           ) : tasksHydrated ? (
             <div className="rounded-2xl border border-dashed border-white/10 bg-canvas/40 px-4 py-10 text-center">
-              <ListChecks className="mx-auto size-6 text-indigo-300" />
+              <ListChecks className="mx-auto size-6 text-rose-300" />
               <p className="mt-2.5 text-sm font-medium text-white">No tasks here</p>
               <p className="mt-1 text-xs text-muted">
                 Type anything above — category is sensed automatically.
@@ -348,29 +399,33 @@ export function CockpitView() {
           ) : null}
         </section>
 
-        {/* RIGHT COLUMN: Live Fitness + Reminders */}
-        <div className="space-y-6">
+        {/* RIGHT COLUMN: Live Fitness (Teal/Emerald) + Reminders (Amber) */}
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {/* Fitness Live Card */}
-          <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-panel/60 p-4 backdrop-blur-xl sm:p-5">
+          <section
+            className={`${
+              showFitness ? "block" : "hidden lg:block"
+            } space-y-4 rounded-2xl border border-white/[0.08] border-t-teal-400/35 bg-panel/75 p-4 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-5`}
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-white">
-                <Dumbbell className="size-4 text-cyan-300" />
+              <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-white">
+                <Dumbbell className="size-4 text-teal-300" />
                 Fitness today
               </h2>
               <Link
                 href="/fitness"
-                className="text-xs font-medium text-indigo-300 hover:text-white"
+                className="text-xs font-semibold text-teal-300 hover:text-white"
               >
                 Full log →
               </Link>
             </div>
 
-            {/* Inline Editable Weight & Steps */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/[0.08] bg-gradient-to-br from-cyan-500/10 to-panel p-3.5">
+            {/* Responsive Weight & Steps Grid */}
+            <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+              <div className="rounded-xl border border-teal-400/20 bg-gradient-to-br from-teal-500/15 via-panel to-panel p-3.5">
                 <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted">
                   <span>Weight</span>
-                  <Scale className="size-3.5 text-cyan-300" />
+                  <Scale className="size-3.5 text-teal-300" />
                 </div>
                 {editingWeight ? (
                   <input
@@ -386,7 +441,7 @@ export function CockpitView() {
                       if (event.key === "Escape") setEditingWeight(false);
                     }}
                     placeholder="72.4"
-                    className="mt-1.5 w-full rounded-lg border border-cyan-400 bg-canvas px-2 py-1 text-sm font-bold text-white outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-teal-400 bg-canvas px-2 py-1 text-sm font-bold text-white outline-none"
                   />
                 ) : (
                   <button
@@ -398,7 +453,7 @@ export function CockpitView() {
                       setEditingWeight(true);
                     }}
                     title="Click to update weight"
-                    className="mt-1.5 block text-left text-lg font-bold tabular-nums text-white hover:text-cyan-200"
+                    className="mt-1.5 block text-left text-lg font-bold tabular-nums text-white hover:text-teal-200"
                   >
                     {fitnessHydrated
                       ? todayMetric?.weightKg != null
@@ -409,7 +464,7 @@ export function CockpitView() {
                 )}
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-gradient-to-br from-emerald-500/10 to-panel p-3.5">
+              <div className="rounded-xl border border-emerald-400/20 bg-gradient-to-br from-emerald-500/15 via-panel to-panel p-3.5">
                 <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted">
                   <span>Steps</span>
                   <Footprints className="size-3.5 text-emerald-300" />
@@ -449,9 +504,9 @@ export function CockpitView() {
                       : "…"}
                   </button>
                 )}
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all"
                     style={{ width: `${stepPct}%` }}
                   />
                 </div>
@@ -459,14 +514,14 @@ export function CockpitView() {
                   <button
                     type="button"
                     onClick={() => bumpSteps(1000)}
-                    className="rounded-md border border-white/10 bg-canvas/60 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:border-emerald-400/50"
+                    className="rounded-md border border-white/10 bg-canvas/60 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200 hover:border-emerald-400/50"
                   >
                     +1k
                   </button>
                   <button
                     type="button"
                     onClick={() => bumpSteps(2500)}
-                    className="rounded-md border border-white/10 bg-canvas/60 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:border-emerald-400/50"
+                    className="rounded-md border border-white/10 bg-canvas/60 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200 hover:border-emerald-400/50"
                   >
                     +2.5k
                   </button>
@@ -486,7 +541,7 @@ export function CockpitView() {
                       key={idx}
                       className={`h-1.5 flex-1 rounded-full ${
                         idx < weekWorkoutCount
-                          ? "bg-gradient-to-r from-indigo-400 to-cyan-400"
+                          ? "bg-gradient-to-r from-teal-400 to-emerald-400"
                           : "bg-white/10"
                       }`}
                     />
@@ -499,7 +554,7 @@ export function CockpitView() {
                   {recentWorkouts.map((workout) => (
                     <li
                       key={workout.id}
-                      className="rounded-xl border border-white/[0.06] bg-canvas/50 p-3"
+                      className="rounded-xl border border-white/[0.07] bg-canvas/55 p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -520,7 +575,7 @@ export function CockpitView() {
                             );
                           }}
                           aria-label={`Delete workout "${workout.title}"`}
-                          className="rounded-md p-1 text-muted hover:bg-rose-500/15 hover:text-rose-300"
+                          className="rounded-md p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-300"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -533,8 +588,8 @@ export function CockpitView() {
                               onClick={() => toggleExercise(workout.id, ex.id)}
                               className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors ${
                                 ex.done
-                                  ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200 line-through"
-                                  : "border-white/10 bg-panel/80 text-slate-200 hover:border-indigo-400/50"
+                                  ? "border-teal-400/35 bg-teal-500/15 text-teal-200 line-through"
+                                  : "border-white/10 bg-panel/80 text-slate-200 hover:border-teal-400/50"
                               }`}
                             >
                               <Check className="size-2.5" strokeWidth={3} />
@@ -560,9 +615,13 @@ export function CockpitView() {
           </section>
 
           {/* Reminders & Idle Guard Card */}
-          <section className="space-y-3.5 rounded-2xl border border-white/[0.08] bg-panel/60 p-4 backdrop-blur-xl sm:p-5">
+          <section
+            className={`${
+              showReminders ? "block" : "hidden lg:block"
+            } space-y-3.5 rounded-2xl border border-white/[0.08] border-t-amber-400/35 bg-panel/75 p-4 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-5`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-white">
+              <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-white">
                 <Bell className="size-4 text-amber-300" />
                 Reminders
               </h2>
@@ -574,33 +633,32 @@ export function CockpitView() {
                     showToast("Activity check-in updated");
                   }}
                   title="Reset inactivity timer"
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/60 px-2.5 py-0.5 text-[11px] text-muted transition-colors hover:border-indigo-400/50 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/60 px-2.5 py-0.5 text-[11px] text-muted transition-colors hover:border-amber-400/50 hover:text-white"
                 >
-                  <Clock className="size-3 text-indigo-300" />
+                  <Clock className="size-3 text-amber-300" />
                   Idle {remindersHydrated ? formatIdleDuration(idleMinutes) : "…"}
                 </button>
                 <Link
                   href="/reminders"
-                  className="text-xs font-medium text-amber-300 hover:text-white"
+                  className="text-xs font-semibold text-amber-300 hover:text-white"
                 >
                   Manage →
                 </Link>
               </div>
             </div>
 
-            {/* 1-tap quick reminders */}
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => addQuickReminder("Drink water", 120, "interval")}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/50 px-2.5 py-1 text-[11px] text-slate-200 transition-colors hover:border-amber-400/50"
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/55 px-2.5 py-1 text-[11px] text-slate-200 transition-colors hover:border-amber-400/50"
               >
                 <Plus className="size-3 text-amber-300" /> Water every 2h
               </button>
               <button
                 type="button"
                 onClick={() => addQuickReminder("Stretch & posture", 30, "once")}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/50 px-2.5 py-1 text-[11px] text-slate-200 transition-colors hover:border-amber-400/50"
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-canvas/55 px-2.5 py-1 text-[11px] text-slate-200 transition-colors hover:border-amber-400/50"
               >
                 <Plus className="size-3 text-amber-300" /> Stretch in 30m
               </button>
@@ -611,7 +669,7 @@ export function CockpitView() {
                 {reminders.slice(0, 5).map((reminder) => (
                   <li
                     key={reminder.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-canvas/50 px-3 py-2.5"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-canvas/55 px-3 py-2.5"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <button
@@ -703,7 +761,7 @@ function InlineAddExercise({ onAdd }: { onAdd: (name: string) => void }) {
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder="+ Add exercise & Enter"
-        className="w-full rounded-lg border border-transparent bg-panel/70 px-2 py-1 text-[11px] text-slate-200 outline-none placeholder:text-muted/60 focus:border-indigo-400"
+        className="w-full rounded-lg border border-transparent bg-panel/80 px-2.5 py-1 text-[11px] text-slate-200 outline-none placeholder:text-muted/60 focus:border-teal-400"
       />
     </form>
   );

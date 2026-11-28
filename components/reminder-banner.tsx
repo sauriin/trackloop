@@ -71,10 +71,10 @@ export function ReminderBanner() {
       {activeNudge ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/40 bg-accent-soft/80 px-3.5 py-2.5 text-xs text-slate-100"
+          className="brand-soft animate-float-in flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs text-slate-100 backdrop-blur-md"
         >
           <div className="flex min-w-0 items-start gap-2.5">
-            <Clock className="mt-0.5 size-4 shrink-0 text-accent" />
+            <Clock className="mt-0.5 size-4 shrink-0 text-amber-300" />
             <div className="min-w-0">
               <p className="font-semibold text-white">{activeNudge.title}</p>
               <p className="mt-0.5 text-slate-300">{activeNudge.body}</p>
@@ -84,7 +84,7 @@ export function ReminderBanner() {
             <Link
               href="/"
               onClick={dismissNudge}
-              className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-canvas hover:opacity-90"
+              className="brand-gradient inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold text-canvas hover:brightness-110"
             >
               <Sparkles className="size-3" /> Update
             </Link>

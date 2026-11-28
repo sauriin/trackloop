@@ -125,7 +125,7 @@ export const WorkoutItem = memo(function WorkoutItem({
 
       <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/10">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-indigo-400 via-violet-400 to-emerald-400 transition-all duration-300"
+          className="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-400 transition-all duration-300"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -143,7 +143,7 @@ export const WorkoutItem = memo(function WorkoutItem({
               <span
                 className={`grid size-4.5 shrink-0 place-items-center rounded-md border transition-all ${
                   exercise.done
-                    ? "border-transparent bg-gradient-to-br from-indigo-400 to-emerald-400 text-canvas"
+                    ? "border-transparent bg-gradient-to-br from-teal-400 to-emerald-400 text-canvas"
                     : "border-white/20 bg-canvas/50 text-transparent"
                 }`}
               >

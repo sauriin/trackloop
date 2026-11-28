@@ -27,9 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TaskProvider>
             <FitnessProvider>
               <ReminderProvider>
-                <div className="flex min-h-dvh flex-col">
+                <div className="flex min-h-dvh flex-col overflow-x-clip">
                   <TopBar />
-                  <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+                  <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-5 sm:px-6 md:pb-10 lg:px-8 lg:pt-8">
                     <ReminderBanner />
                     {children}
                   </main>

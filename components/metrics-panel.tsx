@@ -177,7 +177,7 @@ export function MetricsPanel() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            className="rounded-xl bg-gradient-to-r from-indigo-400 to-cyan-400 px-4 py-2 text-xs font-semibold text-canvas transition-opacity hover:opacity-90"
+            className="brand-gradient rounded-xl px-4 py-2 text-xs font-bold text-canvas transition-opacity hover:opacity-90"
           >
             Save entry
           </button>
@@ -189,7 +189,7 @@ export function MetricsPanel() {
 
       {history.length > 0 ? (
         <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-panel/80 backdrop-blur-md">
-          <div className="grid grid-cols-[1.3fr_1fr_1fr_auto] gap-2 border-b border-white/[0.06] px-3 py-2.5 text-[11px] uppercase tracking-wider text-muted sm:px-4">
+          <div className="hidden grid-cols-[1.3fr_1fr_1fr_auto] gap-2 border-b border-white/[0.06] px-4 py-2.5 text-[11px] uppercase tracking-wider text-muted sm:grid">
             <span>Day</span>
             <span>Weight</span>
             <span>Steps</span>
@@ -199,15 +199,21 @@ export function MetricsPanel() {
             {history.map((entry) => (
               <li
                 key={entry.date}
-                className="grid grid-cols-[1.3fr_1fr_1fr_auto] items-center gap-2 px-3 py-2.5 text-sm sm:px-4"
+                className="flex items-center justify-between gap-3 px-3.5 py-3 text-sm sm:grid sm:grid-cols-[1.3fr_1fr_1fr_auto] sm:items-center sm:px-4"
               >
-                <span className="truncate text-slate-100">{formatDateKey(entry.date)}</span>
-                <span className="tabular-nums text-cyan-200">
-                  {entry.weightKg != null ? `${entry.weightKg} kg` : "—"}
-                </span>
-                <span className="tabular-nums text-emerald-200">
-                  {entry.steps != null ? entry.steps.toLocaleString() : "—"}
-                </span>
+                <div className="min-w-0 sm:contents">
+                  <span className="block truncate font-medium text-slate-100 sm:font-normal">
+                    {formatDateKey(entry.date)}
+                  </span>
+                  <div className="mt-0.5 flex items-center gap-3 text-xs sm:contents sm:text-sm">
+                    <span className="tabular-nums text-teal-300">
+                      {entry.weightKg != null ? `${entry.weightKg} kg` : "—"}
+                    </span>
+                    <span className="tabular-nums text-emerald-300">
+                      {entry.steps != null ? `${entry.steps.toLocaleString()} steps` : "—"}
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -219,7 +225,7 @@ export function MetricsPanel() {
                     );
                   }}
                   aria-label={`Delete entry for ${formatDateKey(entry.date)}`}
-                  className="rounded-lg p-1.5 text-muted transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                  className="shrink-0 rounded-lg p-1.5 text-muted transition-colors hover:bg-rose-500/15 hover:text-rose-300"
                 >
                   <Trash2 className="size-4" />
                 </button>
