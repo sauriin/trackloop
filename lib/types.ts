@@ -63,6 +63,29 @@ export type DayMetrics = {
   updatedAt: string;
 };
 
+export type ReminderRepeat = "once" | "hourly" | "daily" | "weekly" | "interval";
+
+export type Reminder = {
+  id: string;
+  title: string;
+  /** ISO timestamp for when this reminder should next fire. */
+  nextAt: string;
+  repeat: ReminderRepeat;
+  /** Used when `repeat === "interval"`. */
+  intervalMinutes?: number;
+  enabled: boolean;
+  lastFiredAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ReminderDraft = {
+  title: string;
+  nextAt: string;
+  repeat: ReminderRepeat;
+  intervalMinutes?: number;
+};
+
 export const CATEGORY_DOT: Record<Category, string> = {
   Office: "bg-[#6d7cff]",
   Home: "bg-[#34d399]",

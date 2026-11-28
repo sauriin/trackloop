@@ -1,16 +1,12 @@
-# TrackLoop
+# Daily (TrackLoop)
 
-A personal daily tracker for **office tasks, gym, nutrition (calories + macros), investments and reminders** — built with Next.js 16 (App Router), React 19, TypeScript and Tailwind CSS 4. Data lives in your browser's `localStorage`, so there is no sign-up, no backend and no database to run.
+A personal **task and fitness tracker** built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, and IndexedDB via Dexie. All user data stays in your browser's IndexedDB (`daily` database).
 
 ## Features
 
-- **Today** — one combined list of due tasks, planned workouts and reminders, quick-add, plus calories / protein / portfolio summaries.
-- **Office** — tasks with project, priority, due date, done state and open/done/all filters.
-- **Gym** — sessions with focus, duration and notes; weekly count, minutes and current streak.
-- **Nutrition** — per-day food log with automatic calorie calculation from macros, macro progress bars and editable daily goals.
-- **Investments** — holdings with invested vs current value, live P/L, allocation by asset type, inline value updates.
-- **Reminders** — one-off, daily or weekly alerts with browser notifications.
-- **PWA** — installable on phone and desktop, offline app shell via service worker, dark UI with a bottom tab bar.
+- **Tasks (`/`)** — create, edit, complete, and delete tasks across 6 categories (`Office`, `Home`, `Family`, `Personal`, `Health`, `Finance`), with collapsible sidebar navigation and open-task counts.
+- **Fitness (`/fitness`)** — log workouts with date, notes, and interactive exercise checklists against a 3-workout weekly goal, plus a daily weight (kg) and steps log.
+- **Admin (`/admin`)** — password-protected IndexedDB console to inspect `tasks`, `workouts`, and `metrics`, inline-edit tasks, export/import JSON backups, and clear tables.
 
 ## Run locally
 
@@ -25,73 +21,42 @@ Other scripts:
 npm run build      # production build
 npm run start      # serve the production build
 npm run typecheck  # tsc --noEmit
-npm run db         # print what is saved in data/trackloop.db (-- --raw for JSON)
 ```
 
-## Deploy to Vercel
+## Admin authentication & Vercel deployment
 
-1. Push this repo to GitHub.
-2. In Vercel, **Add New → Project**, import the repo, keep the detected **Next.js** preset and click **Deploy**.
-3. Set one environment variable: **`ADMIN_PASSWORD`** (Production, and Preview/Development if you use them). The `/admin` console is disabled until it exists; opening Admin then asks for that password in the app and keeps a signed 8-hour session. Locally, put it in `.env.local` (see `.env.example`).
-
-Adding or changing `ADMIN_PASSWORD` only takes effect after a redeploy. `.env.local` is never uploaded, so it does not configure the deployed site.
-
-`vercel.json` pins the **Next.js** framework preset so deployments cannot fall back to a static preset (which serves a Vercel 404). `package.json` requires Node `>=22.13.0` because `node:sqlite` is unflagged from that version.
-
-**On Vercel, connect a Postgres database.** Serverless functions have a read-only, ephemeral filesystem, so the SQLite file cannot be written there. Use the Vercel Marketplace:
-
-1. Vercel project → **Storage → Create Database → Neon** (free plan), and connect it to this project.
-2. The integration injects `DATABASE_URL` (plus `POSTGRES_URL`); no code change or manual schema is needed — the table is created on first request.
-3. Redeploy.
-
-With it set, `/api/state` stores the state row in Postgres instead of a file. Without it the deployment falls back to that browser's `localStorage` (an error toast appears the first time a change cannot be stored).
-
-The PWA side is deployment-friendly: `app/manifest.ts` + `public/sw.js` provide the installable app.
-
-## Install on your phone
-
-- **Android / Chrome**: open the deployed URL → menu **⋮ → Add to Home screen / Install app**.
-- **iPhone / Safari** (iOS 16.4+): open the URL → **Share → Add to Home Screen**, then open TrackLoop from the Home Screen icon. Notifications only work in the installed app.
-
-The header shows an install button when the browser offers an install prompt.
-
-## Notifications — how far they go
-
-TrackLoop checks reminders every 20 seconds while the app is open (and again when it regains focus). Tapping the 🔔 in the header asks for permission; **Alerts** also has a test notification button.
-
-- Alerts fire reliably while the app is open.
-- An installed PWA can keep running in the background for a while, but browsers may suspend it.
-- **Guaranteed** delivery when the app is fully closed needs a server with Web Push (VAPID keys, a subscription store and a scheduled job). That would add a backend; it is intentionally out of scope here.
-
-## Data & privacy
-
-Everything is stored in one database row behind `/api/state`: a local SQLite file at `data/trackloop.db` (git-ignored) by default, or Postgres/Neon when `DATABASE_URL` is set. `localStorage` is only an offline cache of the latest state, and existing browser data is migrated into the database on first load. With the local file nothing leaves your machine; with Postgres only that state row is sent to your database. There is no sign-in yet, so a deployment shares one state row between everyone who opens it.
-
-To reset everything, stop the app and delete `data/trackloop.db`; the browser cache is replaced on the next save.
+1. Set **`ADMIN_PASSWORD`** in `.env.local` locally (see `.env.example`) or in your deployment environment variables on Vercel.
+2. `/admin` stays locked until `ADMIN_PASSWORD` is configured. Signing in at `/admin/login` verifies the password via `/api/admin-auth` and issues an 8-hour HMAC-SHA256 signed `HttpOnly` cookie (`admin_session`), checked by `proxy.ts`.
+3. `vercel.json` pins the Next.js framework preset and `package.json` specifies Node `>=22.13.0`.
 
 ## Project structure
 
-```
+```text
 app/
-  layout.tsx        root layout, metadata, PWA meta
-  globals.css       Tailwind 4 theme tokens + component classes
-  manifest.ts       web app manifest (/manifest.webmanifest)
-  page.tsx          Today
-  office|gym|nutrition|money|alerts/page.tsx
-  api/state/route.ts  GET/PUT the local database state
+  layout.tsx              root layout, TaskProvider, Sidebar
+  globals.css             Tailwind CSS 4 theme tokens
+  page.tsx                Tasks view (/)
+  fitness/page.tsx        Fitness view (/fitness)
+  admin/page.tsx          Admin IndexedDB console (/admin)
+  admin/login/page.tsx    Admin password login (/admin/login)
+  api/admin-auth/route.ts POST/DELETE admin session cookie
 components/
-  app-shell.tsx     header, bottom nav, SW registration, reminder ticker
-  dashboard.tsx     Today screen
-  office.tsx gym.tsx nutrition.tsx money.tsx alerts.tsx
-  ui.tsx            card / stat / progress / pill primitives
+  sidebar.tsx             collapsible navigation + category filters
+  task-provider.tsx       IndexedDB-backed task state
+  tasks-view.tsx          task list + create/edit/delete
+  task-form.tsx           task create/edit form
+  task-item.tsx           memoized task row
+  fitness-provider.tsx    IndexedDB-backed workouts & daily metrics state
+  fitness-view.tsx        weekly workout progress + workout list
+  workout-form.tsx        workout & exercise checklist form
+  workout-item.tsx        workout card with interactive exercise checks
+  metrics-panel.tsx       daily weight & steps form and recent log
+  admin-view.tsx          multi-table IndexedDB console + JSON backup/restore
+  admin-login.tsx         admin login form
 lib/
-  types.ts          shared data model
-  store.ts          store + useAppState() (SQLite API with browser cache)
-  db.ts             local SQLite database (node:sqlite, server-only)
-  derive.ts         totals, portfolio, streak, today's open items
-  dates.ts          local-time date and number helpers
-  notifications.ts  occurrence math, permission, due-reminder ticker
-public/
-  sw.js             service worker (offline shell + notification display)
-  icons/            PNG icons (192, 512, maskable, Apple touch)
+  db.ts                   Dexie schema (tasks, workouts, metrics) + legacy migration
+  types.ts                shared TypeScript types & category config
+  fitness.ts              local calendar date & week helpers
+  admin-auth.ts           constant-time comparison & HMAC session signing
+proxy.ts                  route protection for /admin/*
 ```

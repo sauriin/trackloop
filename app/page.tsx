@@ -1,5 +1,5 @@
-import { TasksView } from "@/components/tasks-view";
+import { CockpitView } from "@/components/cockpit-view";
 
 export default function Page() {
-  return <TasksView />;
+  return <CockpitView />;
 }

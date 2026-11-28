@@ -9,6 +9,12 @@ export function dateKey(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function isValidDateKey(key: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const parsed = parseDateKey(key);
+  return !Number.isNaN(parsed.getTime()) && dateKey(parsed) === key;
+}
+
 export function parseDateKey(key: string) {
   const [year, month, day] = key.split("-").map(Number);
   return new Date(year, (month ?? 1) - 1, day ?? 1);
@@ -24,6 +30,7 @@ export function weekRange(date = new Date()) {
 }
 
 export function formatDateKey(key: string) {
+  if (!isValidDateKey(key)) return "—";
   return parseDateKey(key).toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",

@@ -9,10 +9,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { touchActivity } from "@/lib/activity";
 import { db, migrateLegacyTasks } from "@/lib/db";
 import { CATEGORIES, type Category, type Task, type TaskDraft } from "@/lib/types";
 
 export type TaskFilter = Category | "all";
+
+type TaskPatch = Partial<Pick<Task, "title" | "description" | "category" | "done">>;
 
 type TaskContextValue = {
   tasks: Task[];
@@ -22,11 +25,15 @@ type TaskContextValue = {
   counts: Record<TaskFilter, number>;
   addTask: (draft: TaskDraft) => Task;
   updateTask: (id: string, draft: TaskDraft) => void;
+  patchTask: (id: string, patch: TaskPatch) => void;
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
+  restoreTask: (task: Task) => void;
   /** Admin helper: replaces the whole table in one shot. */
   replaceTasks: (next: Task[]) => Promise<void>;
   hydrated: boolean;
+  storageError: string;
+  clearStorageError: () => void;
 };
 
 const TaskContext = createContext<TaskContextValue | null>(null);
@@ -45,19 +52,25 @@ function sortTasks(tasks: Task[]) {
   });
 }
 
-function reportWriteError(error: unknown) {
-  console.warn("Could not save task", error);
-}
-
 export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState<TaskFilter>("all");
   const [hydrated, setHydrated] = useState(false);
+  const [storageError, setStorageError] = useState("");
 
   // Mirror of `tasks` that callbacks can read without listing `tasks` in their
   // dependencies, so every mutation stays referentially stable for memoized
   // consumers.
   const tasksRef = useRef<Task[]>(tasks);
+
+  const reportWriteError = useCallback((error: unknown) => {
+    console.warn("Could not save task", error);
+    setStorageError("Could not save task changes to browser storage.");
+  }, []);
+
+  const clearStorageError = useCallback(() => {
+    setStorageError("");
+  }, []);
 
   const commit = useCallback((next: Task[]) => {
     tasksRef.current = next;
@@ -74,6 +87,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         if (active) commit(stored);
       } catch (error) {
         console.warn("Could not open the task database", error);
+        if (active) setStorageError("Could not open browser task storage.");
       } finally {
         if (active) setHydrated(true);
       }
@@ -101,19 +115,21 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       };
 
       commit([task, ...tasksRef.current]);
+      touchActivity(now);
       void db.tasks.add(task).catch(reportWriteError);
       return task;
     },
-    [commit],
+    [commit, reportWriteError],
   );
 
   const updateTask = useCallback(
     (id: string, draft: TaskDraft) => {
+      const now = new Date().toISOString();
       const patch = {
         title: draft.title.trim(),
         description: draft.description.trim(),
         category: draft.category,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       };
 
       commit(
@@ -121,9 +137,39 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
           task.id === id ? { ...task, ...patch } : task,
         ),
       );
+      touchActivity(now);
       void db.tasks.update(id, patch).catch(reportWriteError);
     },
-    [commit],
+    [commit, reportWriteError],
+  );
+
+  const patchTask = useCallback(
+    (id: string, input: TaskPatch) => {
+      const existing = tasksRef.current.find((task) => task.id === id);
+      if (!existing) return;
+
+      const now = new Date().toISOString();
+      const patch: Partial<Task> = {
+        updatedAt: now,
+      };
+      if (input.title !== undefined) {
+        const trimmed = input.title.trim();
+        if (!trimmed) return;
+        patch.title = trimmed;
+      }
+      if (input.description !== undefined) patch.description = input.description.trim();
+      if (input.category !== undefined) patch.category = input.category;
+      if (input.done !== undefined) patch.done = input.done;
+
+      commit(
+        tasksRef.current.map((task) =>
+          task.id === id ? { ...task, ...patch } : task,
+        ),
+      );
+      touchActivity(now);
+      void db.tasks.update(id, patch).catch(reportWriteError);
+    },
+    [commit, reportWriteError],
   );
 
   const toggleTask = useCallback(
@@ -131,15 +177,17 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       const task = tasksRef.current.find((candidate) => candidate.id === id);
       if (!task) return;
 
-      const patch = { done: !task.done, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      const patch = { done: !task.done, updatedAt: now };
       commit(
         tasksRef.current.map((candidate) =>
           candidate.id === id ? { ...candidate, ...patch } : candidate,
         ),
       );
+      touchActivity(now);
       void db.tasks.update(id, patch).catch(reportWriteError);
     },
-    [commit],
+    [commit, reportWriteError],
   );
 
   const deleteTask = useCallback(
@@ -147,7 +195,16 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       commit(tasksRef.current.filter((task) => task.id !== id));
       void db.tasks.delete(id).catch(reportWriteError);
     },
-    [commit],
+    [commit, reportWriteError],
+  );
+
+  const restoreTask = useCallback(
+    (task: Task) => {
+      const without = tasksRef.current.filter((entry) => entry.id !== task.id);
+      commit([task, ...without]);
+      void db.tasks.put(task).catch(reportWriteError);
+    },
+    [commit, reportWriteError],
   );
 
   const replaceTasks = useCallback(
@@ -185,10 +242,14 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       counts,
       addTask,
       updateTask,
+      patchTask,
       toggleTask,
       deleteTask,
+      restoreTask,
       replaceTasks,
       hydrated,
+      storageError,
+      clearStorageError,
     }),
     [
       tasks,
@@ -197,10 +258,14 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       counts,
       addTask,
       updateTask,
+      patchTask,
       toggleTask,
       deleteTask,
+      restoreTask,
       replaceTasks,
       hydrated,
+      storageError,
+      clearStorageError,
     ],
   );
 

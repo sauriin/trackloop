@@ -6,6 +6,16 @@ import {
   safeEqual,
 } from "@/lib/admin-auth";
 
+function isHttpsRequest(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded === "https";
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** Checks the admin password and, on success, starts a signed session. */
 export async function POST(request: Request) {
   const password = process.env.ADMIN_PASSWORD ?? "";
@@ -47,14 +57,14 @@ export async function POST(request: Request) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && isHttpsRequest(request),
     maxAge: SESSION_MAX_AGE,
   });
   return response;
 }
 
 /** Sign out: clear the session cookie. */
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const response = NextResponse.json(
     { ok: true },
     { headers: { "cache-control": "no-store" } },
@@ -65,7 +75,7 @@ export async function DELETE() {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && isHttpsRequest(request),
     maxAge: 0,
   });
   return response;
