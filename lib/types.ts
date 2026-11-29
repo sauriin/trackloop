@@ -86,6 +86,59 @@ export type ReminderDraft = {
   intervalMinutes?: number;
 };
 
+export const EXPENSE_CATEGORIES = [
+  "Food",
+  "Transport",
+  "Shopping",
+  "Bills",
+  "Health",
+  "Entertainment",
+  "Transfer",
+  "Other",
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export type ExpenseSource = "hdfc" | "gpay" | "manual" | "import";
+export type ExpenseKind = "debit" | "credit";
+
+export type Expense = {
+  id: string;
+  amount: number;
+  merchant: string;
+  category: ExpenseCategory;
+  /** Local calendar day, `YYYY-MM-DD`. */
+  date: string;
+  source: ExpenseSource;
+  kind: ExpenseKind;
+  note: string;
+  /** External or content fingerprint used to avoid duplicate ingestion. */
+  refId?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ExpenseDraft = {
+  amount: number;
+  merchant: string;
+  category: ExpenseCategory;
+  date: string;
+  source?: ExpenseSource;
+  kind?: ExpenseKind;
+  note?: string;
+  refId?: string;
+};
+
+export const EXPENSE_CATEGORY_DOT: Record<ExpenseCategory, string> = {
+  Food: "bg-[#fb7185]",
+  Transport: "bg-[#38bdf8]",
+  Shopping: "bg-[#c084fc]",
+  Bills: "bg-[#fbbf24]",
+  Health: "bg-[#2dd4bf]",
+  Entertainment: "bg-[#f472b6]",
+  Transfer: "bg-[#94a3b8]",
+  Other: "bg-[#64748b]",
+};
+
 export const CATEGORY_DOT: Record<Category, string> = {
   Office: "bg-[#6d7cff]",
   Home: "bg-[#34d399]",

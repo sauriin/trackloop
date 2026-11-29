@@ -9,10 +9,12 @@ import {
   Clock,
   Database,
   Dumbbell,
+  IndianRupee,
   LayoutGrid,
   Palette,
   Sparkles,
 } from "lucide-react";
+import { useExpenses } from "@/components/expense-provider";
 import { useFitness } from "@/components/fitness-provider";
 import { useReminders } from "@/components/reminder-provider";
 import { useTasks } from "@/components/task-provider";
@@ -41,6 +43,7 @@ export function TopBar() {
   const pathname = usePathname();
   const { counts } = useTasks();
   const { workouts } = useFitness();
+  const { expenses } = useExpenses();
   const {
     reminders,
     nudgeSettings,
@@ -120,6 +123,13 @@ export function TopBar() {
       active: pathname?.startsWith("/fitness") ?? false,
       icon: <Dumbbell className="size-4 md:size-3.5" />,
       badge: `${weekWorkouts}/${WEEKLY_WORKOUT_GOAL}`,
+    },
+    {
+      href: "/expenses",
+      label: "Expenses",
+      active: pathname?.startsWith("/expenses") ?? false,
+      icon: <IndianRupee className="size-4 md:size-3.5" />,
+      badge: expenses.length > 0 ? String(expenses.length) : undefined,
     },
     {
       href: "/reminders",
@@ -372,7 +382,7 @@ export function TopBar() {
       {/* Mobile Floating Bottom Navigation Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-3 gap-1 rounded-2xl border border-white/15 bg-panel/95 p-1.5 shadow-2xl shadow-black/70 backdrop-blur-xl md:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-4 gap-1 rounded-2xl border border-white/15 bg-panel/95 p-1.5 shadow-2xl shadow-black/70 backdrop-blur-xl md:hidden"
       >
         {navItems.map((item) => (
           <Link

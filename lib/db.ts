@@ -1,12 +1,13 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { DayMetrics, Reminder, Task, Workout } from "@/lib/types";
+import type { DayMetrics, Expense, Reminder, Task, Workout } from "@/lib/types";
 
-/** One IndexedDB database holding tasks, fitness logs, and reminders. */
+/** One IndexedDB database holding tasks, fitness logs, reminders, and expenses. */
 export const db = new Dexie("daily") as Dexie & {
   tasks: EntityTable<Task, "id">;
   workouts: EntityTable<Workout, "id">;
   metrics: EntityTable<DayMetrics, "date">;
   reminders: EntityTable<Reminder, "id">;
+  expenses: EntityTable<Expense, "id">;
 };
 
 db.version(1).stores({
@@ -24,6 +25,14 @@ db.version(3).stores({
   workouts: "id, date, createdAt",
   metrics: "date",
   reminders: "id, nextAt, repeat, enabled, createdAt",
+});
+
+db.version(4).stores({
+  tasks: "id, category, done, updatedAt, createdAt",
+  workouts: "id, date, createdAt",
+  metrics: "date",
+  reminders: "id, nextAt, repeat, enabled, createdAt",
+  expenses: "id, date, category, source, refId, createdAt",
 });
 
 /** Where tasks lived before the move to IndexedDB. */

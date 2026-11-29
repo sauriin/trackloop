@@ -9,6 +9,7 @@ import {
   Clock,
   Dumbbell,
   Footprints,
+  IndianRupee,
   ListChecks,
   Plus,
   Scale,
@@ -16,6 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useExpenses } from "@/components/expense-provider";
 import { useFitness } from "@/components/fitness-provider";
 import { ProgressRing } from "@/components/progress-ring";
 import { useReminders } from "@/components/reminder-provider";
@@ -24,16 +26,17 @@ import { TaskItem } from "@/components/task-item";
 import { useTasks, type TaskFilter } from "@/components/task-provider";
 import { useToast } from "@/components/toast-provider";
 import { touchActivity } from "@/lib/activity";
+import { formatInr } from "@/lib/expense-parser";
 import { dateKey, formatDateKey, WEEKLY_WORKOUT_GOAL, weekRange } from "@/lib/fitness";
 import {
   formatIdleDuration,
   formatReminderTime,
   formatRepeatLabel,
 } from "@/lib/notifications";
-import { CATEGORIES, CATEGORY_DOT } from "@/lib/types";
+import { CATEGORIES, CATEGORY_DOT, EXPENSE_CATEGORY_DOT } from "@/lib/types";
 
 const STEP_GOAL = 10_000;
-type MobileSection = "all" | "tasks" | "fitness" | "reminders";
+type MobileSection = "all" | "tasks" | "fitness" | "expenses" | "reminders";
 
 function greetingForHour(hour: number) {
   if (hour < 12) return "Good morning";
@@ -83,6 +86,14 @@ export function CockpitView() {
     restoreReminder,
     hydrated: remindersHydrated,
   } = useReminders();
+
+  const {
+    expenses,
+    monthlyBudget,
+    deleteExpense,
+    restoreExpense,
+    hydrated: expensesHydrated,
+  } = useExpenses();
 
   const { showToast } = useToast();
 
@@ -223,7 +234,25 @@ export function CockpitView() {
 
   const showTasks = mobileSection === "all" || mobileSection === "tasks";
   const showFitness = mobileSection === "all" || mobileSection === "fitness";
+  const showExpenses = mobileSection === "all" || mobileSection === "expenses";
   const showReminders = mobileSection === "all" || mobileSection === "reminders";
+
+  const monthPrefix = todayMeta.key ? todayMeta.key.slice(0, 7) : "";
+  const monthSpend = expenses
+    .filter(
+      (item) =>
+        item.kind === "debit" && (!monthPrefix || item.date.startsWith(monthPrefix)),
+    )
+    .reduce((sum, item) => sum + item.amount, 0);
+  const todaySpend = todayMeta.key
+    ? expenses
+        .filter((item) => item.date === todayMeta.key && item.kind === "debit")
+        .reduce((sum, item) => sum + item.amount, 0)
+    : 0;
+  const budgetPct = Math.min(
+    100,
+    Math.round((monthSpend / Math.max(1, monthlyBudget)) * 100),
+  );
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -267,13 +296,14 @@ export function CockpitView() {
       <div
         role="tablist"
         aria-label="Cockpit sections"
-        className="grid grid-cols-4 gap-1 rounded-2xl border border-white/[0.08] bg-panel/80 p-1 lg:hidden"
+        className="grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.08] bg-panel/80 p-1 lg:hidden"
       >
         {(
           [
             { id: "all", label: "All" },
-            { id: "tasks", label: `Tasks (${counts.all})` },
-            { id: "fitness", label: "Fitness" },
+            { id: "tasks", label: `Tasks` },
+            { id: "fitness", label: "Fit" },
+            { id: "expenses", label: "Spend" },
             { id: "reminders", label: "Alerts" },
           ] as { id: MobileSection; label: string }[]
         ).map((tab) => {
@@ -510,7 +540,7 @@ export function CockpitView() {
                     style={{ width: `${stepPct}%` }}
                   />
                 </div>
-                <div className="mt-2 flex items-center gap-1.5">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => bumpSteps(1000)}
@@ -525,6 +555,12 @@ export function CockpitView() {
                   >
                     +2.5k
                   </button>
+                  <Link
+                    href="/fitness"
+                    className="ml-auto text-[11px] font-medium text-emerald-300 hover:text-white"
+                  >
+                    Live walk →
+                  </Link>
                 </div>
               </div>
             </div>
@@ -612,6 +648,108 @@ export function CockpitView() {
                 </p>
               )}
             </div>
+          </section>
+
+          {/* Expenses Live Card (HDFC / GPay / INR) */}
+          <section
+            className={`${
+              showExpenses ? "block" : "hidden lg:block"
+            } space-y-3.5 rounded-2xl border border-white/[0.08] border-t-emerald-400/35 bg-panel/75 p-4 shadow-xl shadow-black/20 backdrop-blur-xl sm:p-5`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-bold tracking-tight text-white">
+                <IndianRupee className="size-4 text-emerald-300" />
+                Expenses (INR)
+              </h2>
+              <Link
+                href="/expenses"
+                className="text-xs font-semibold text-emerald-300 hover:text-white"
+              >
+                Auto-connect HDFC / GPay →
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/20 bg-gradient-to-br from-emerald-500/12 via-panel to-panel p-3.5">
+              <div>
+                <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  This month
+                </p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-white">
+                  {expensesHydrated ? formatInr(monthSpend) : "…"}{" "}
+                  <span className="text-xs font-normal text-muted">
+                    / {formatInr(monthlyBudget)}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Today: {formatInr(todaySpend)}
+                </p>
+              </div>
+              <ProgressRing
+                percent={budgetPct}
+                size={44}
+                stroke={4}
+                fromColor={budgetPct > 90 ? "#fb7185" : "#34d399"}
+                toColor={budgetPct > 90 ? "#f59e0b" : "#2dd4bf"}
+                label={`${budgetPct}%`}
+              />
+            </div>
+
+            {expenses.length > 0 ? (
+              <ul className="space-y-1.5">
+                {expenses.slice(0, 3).map((expense) => (
+                  <li
+                    key={expense.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-canvas/55 px-3 py-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`size-2 shrink-0 rounded-full ${EXPENSE_CATEGORY_DOT[expense.category]}`}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-white">
+                          {expense.merchant}
+                        </p>
+                        <p className="text-[10px] text-muted">
+                          {expense.category}
+                          {expense.source !== "manual"
+                            ? ` · ${expense.source.toUpperCase()}`
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`text-xs font-bold tabular-nums ${
+                          expense.kind === "credit" ? "text-emerald-300" : "text-white"
+                        }`}
+                      >
+                        {expense.kind === "credit" ? "+" : "-"}
+                        {formatInr(expense.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snap = expense;
+                          deleteExpense(expense.id);
+                          showToast(
+                            `Deleted ${formatInr(snap.amount)} · ${snap.merchant}`,
+                            () => restoreExpense(snap),
+                          );
+                        }}
+                        aria-label={`Delete expense "${expense.merchant}"`}
+                        className="rounded-md p-1 text-muted hover:bg-rose-500/15 hover:text-rose-300"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : expensesHydrated ? (
+              <p className="text-xs text-muted">
+                No expenses yet — connect HDFC / GPay alerts or type e.g. &ldquo;₹450 swiggy&rdquo; above.
+              </p>
+            ) : null}
           </section>
 
           {/* Reminders & Idle Guard Card */}

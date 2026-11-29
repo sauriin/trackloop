@@ -9,8 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useToast } from "@/components/toast-provider";
 import { touchActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
+import { dateKey } from "@/lib/fitness";
+import type { StepIngestEvent } from "@/lib/steps-server-store";
 import type {
   DayMetrics,
   Exercise,
@@ -46,6 +49,8 @@ type FitnessContextValue = {
     weightKg?: number | null;
     steps?: number | null;
   }) => { previous?: DayMetrics; next: DayMetrics };
+  addSteps: (delta: number, date?: string) => DayMetrics;
+  syncStepsNow: () => Promise<number>;
   deleteMetric: (date: string) => void;
   restoreMetric: (metric: DayMetrics) => void;
   /** Admin helpers: replace whole tables in one shot. */
@@ -86,6 +91,7 @@ function draftExercises(draft: WorkoutDraft, previous?: Workout): Exercise[] {
 }
 
 export function FitnessProvider({ children }: { children: React.ReactNode }) {
+  const { showToast } = useToast();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [metrics, setMetrics] = useState<DayMetrics[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -94,6 +100,7 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
   // Refs so every mutation callback can stay referentially stable.
   const workoutsRef = useRef<Workout[]>(workouts);
   const metricsRef = useRef<DayMetrics[]>(metrics);
+  const syncingStepsRef = useRef(false);
 
   const reportWriteError = useCallback((error: unknown) => {
     console.warn("Could not save fitness entry", error);
@@ -103,6 +110,68 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
   const clearStorageError = useCallback(() => {
     setStorageError("");
   }, []);
+
+  const syncStepsNow = useCallback(async () => {
+    if (syncingStepsRef.current) return 0;
+    syncingStepsRef.current = true;
+    try {
+      const response = await fetch("/api/fitness/steps", { cache: "no-store" });
+      if (!response.ok) return 0;
+      const payload = (await response.json()) as { events?: StepIngestEvent[] };
+      const events = Array.isArray(payload.events) ? payload.events : [];
+      if (events.length === 0) return 0;
+
+      const byDate = new Map<string, DayMetrics>();
+      for (const m of metricsRef.current) byDate.set(m.date, m);
+
+      const now = new Date().toISOString();
+      const ackIds: string[] = [];
+      let totalAdded = 0;
+
+      for (const evt of events) {
+        ackIds.push(evt.id);
+        const existing = byDate.get(evt.date);
+        const currentSteps = existing?.steps ?? 0;
+        const nextSteps =
+          evt.mode === "total"
+            ? Math.max(currentSteps, evt.steps)
+            : currentSteps + evt.steps;
+
+        if (nextSteps !== currentSteps) {
+          totalAdded += nextSteps - currentSteps;
+        }
+
+        byDate.set(evt.date, {
+          date: evt.date,
+          weightKg: existing?.weightKg ?? null,
+          steps: nextSteps,
+          updatedAt: now,
+        });
+      }
+
+      const updatedList = sortMetrics(Array.from(byDate.values()));
+      metricsRef.current = updatedList;
+      setMetrics(updatedList);
+      await db.metrics.bulkPut(updatedList).catch(reportWriteError);
+      touchActivity(now);
+
+      if (totalAdded > 0) {
+        showToast(`Auto-synced +${totalAdded.toLocaleString()} steps`);
+      }
+
+      void fetch("/api/fitness/steps", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids: ackIds }),
+      }).catch(() => undefined);
+
+      return events.length;
+    } catch {
+      return 0;
+    } finally {
+      syncingStepsRef.current = false;
+    }
+  }, [reportWriteError, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -122,7 +191,10 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
         console.warn("Could not open the fitness database", error);
         if (active) setStorageError("Could not open browser fitness storage.");
       } finally {
-        if (active) setHydrated(true);
+        if (active) {
+          setHydrated(true);
+          void syncStepsNow();
+        }
       }
     }
 
@@ -130,7 +202,18 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [syncStepsNow]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const interval = window.setInterval(() => void syncStepsNow(), 20_000);
+    const onFocus = () => void syncStepsNow();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [hydrated, syncStepsNow]);
 
   const addWorkout = useCallback(
     (draft: WorkoutDraft) => {
@@ -371,6 +454,27 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
     [reportWriteError],
   );
 
+  const addSteps = useCallback(
+    (delta: number, targetDate = dateKey()) => {
+      const safeDelta = Math.max(0, Math.round(delta));
+      const existing = metricsRef.current.find((metric) => metric.date === targetDate);
+      const now = new Date().toISOString();
+      const next: DayMetrics = {
+        date: targetDate,
+        weightKg: existing?.weightKg ?? null,
+        steps: (existing?.steps ?? 0) + safeDelta,
+        updatedAt: now,
+      };
+      const withoutDay = metricsRef.current.filter((metric) => metric.date !== targetDate);
+      metricsRef.current = sortMetrics([next, ...withoutDay]);
+      setMetrics(metricsRef.current);
+      touchActivity(now);
+      void db.metrics.put(next).catch(reportWriteError);
+      return next;
+    },
+    [reportWriteError],
+  );
+
   const deleteMetric = useCallback(
     (date: string) => {
       metricsRef.current = metricsRef.current.filter((metric) => metric.date !== date);
@@ -417,6 +521,8 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
       restoreWorkout,
       saveMetric,
       mergeMetric,
+      addSteps,
+      syncStepsNow,
       deleteMetric,
       restoreMetric,
       replaceWorkouts,
@@ -437,6 +543,8 @@ export function FitnessProvider({ children }: { children: React.ReactNode }) {
       restoreWorkout,
       saveMetric,
       mergeMetric,
+      addSteps,
+      syncStepsNow,
       deleteMetric,
       restoreMetric,
       replaceWorkouts,

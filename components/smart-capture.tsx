@@ -7,24 +7,35 @@ import {
   CheckCircle2,
   Dumbbell,
   Footprints,
+  IndianRupee,
   Scale,
   Sparkles,
 } from "lucide-react";
+import { useExpenses } from "@/components/expense-provider";
 import { useFitness } from "@/components/fitness-provider";
 import { useReminders } from "@/components/reminder-provider";
 import { useTasks } from "@/components/task-provider";
 import { useToast } from "@/components/toast-provider";
+import { formatInr } from "@/lib/expense-parser";
 import { dateKey, formatDateKey } from "@/lib/fitness";
 import {
   findCompleteMatch,
   parseSmartInput,
   type ParsedIntent,
 } from "@/lib/smart-parser";
-import { CATEGORIES, CATEGORY_DOT, type Category } from "@/lib/types";
+import {
+  CATEGORIES,
+  CATEGORY_DOT,
+  EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_DOT,
+  type Category,
+  type ExpenseCategory,
+} from "@/lib/types";
 
 type UndoAction = () => void;
 
 const EXAMPLES_ALL = [
+  "₹450 swiggy",
   "Review Q4 deck #office",
   "Drink water every 2 hours",
   "72.4 kg 8500 steps",
@@ -45,11 +56,18 @@ const EXAMPLES_REMINDERS = [
   "Stretch in 30 mins",
 ];
 
+const EXAMPLES_EXPENSES = [
+  "₹450 swiggy",
+  "180 uber",
+  "Rs.1,299 debited from HDFC at Amazon",
+  "Paid ₹320 to Zomato via Google Pay",
+];
+
 export function SmartCapture({
   mode = "all",
   placeholder,
 }: {
-  mode?: "all" | "fitness" | "reminders";
+  mode?: "all" | "fitness" | "reminders" | "expenses";
   placeholder?: string;
 }) {
   const { tasks, addTask, toggleTask, deleteTask, restoreTask } = useTasks();
@@ -71,10 +89,13 @@ export function SmartCapture({
     deleteReminder,
     restoreReminder,
   } = useReminders();
+  const { addExpense, deleteExpense } = useExpenses();
   const { showToast } = useToast();
 
   const [text, setText] = useState("");
   const [categoryOverride, setCategoryOverride] = useState<Category | null>(null);
+  const [expenseCatOverride, setExpenseCatOverride] =
+    useState<ExpenseCategory | null>(null);
   const [forceTask, setForceTask] = useState(false);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -131,18 +152,32 @@ export function SmartCapture({
         },
       ];
     }
+    if (intents.length === 1 && intents[0].kind === "expense" && expenseCatOverride) {
+      return [
+        {
+          ...intents[0],
+          category: expenseCatOverride,
+        },
+      ];
+    }
     return intents;
-  }, [text, categoryOverride, forceTask]);
+  }, [text, categoryOverride, expenseCatOverride, forceTask]);
 
   function handleChange(value: string) {
     setText(value);
     setCategoryOverride(null);
+    setExpenseCatOverride(null);
     setForceTask(false);
   }
 
   function cycleCategory(current: Category) {
     const idx = CATEGORIES.indexOf(current);
     setCategoryOverride(CATEGORIES[(idx + 1) % CATEGORIES.length]);
+  }
+
+  function cycleExpenseCategory(current: ExpenseCategory) {
+    const idx = EXPENSE_CATEGORIES.indexOf(current);
+    setExpenseCatOverride(EXPENSE_CATEGORIES[(idx + 1) % EXPENSE_CATEGORIES.length]);
   }
 
   function applyIntent(intent: ParsedIntent): {
@@ -184,6 +219,25 @@ export function SmartCapture({
       return {
         summary: `Added "${created.title}" to ${created.category}`,
         undo: () => deleteTask(created.id),
+      };
+    }
+
+    if (intent.kind === "expense") {
+      const created = addExpense({
+        amount: intent.amount,
+        merchant: intent.merchant,
+        category: intent.category,
+        date: intent.date,
+        source: intent.source,
+        kind: intent.expenseKind,
+        note: intent.note,
+        refId: intent.refId,
+      });
+      return {
+        summary: `${created.kind === "credit" ? "Received" : "Spent"} ${formatInr(
+          created.amount,
+        )} · ${created.merchant} (${created.category})`,
+        undo: () => deleteExpense(created.id),
       };
     }
 
@@ -268,6 +322,7 @@ export function SmartCapture({
     showToast(message, undoAll);
     setText("");
     setCategoryOverride(null);
+    setExpenseCatOverride(null);
     setForceTask(false);
   }
 
@@ -296,7 +351,9 @@ export function SmartCapture({
       ? EXAMPLES_FITNESS
       : mode === "reminders"
         ? EXAMPLES_REMINDERS
-        : EXAMPLES_ALL;
+        : mode === "expenses"
+          ? EXAMPLES_EXPENSES
+          : EXAMPLES_ALL;
 
   return (
     <section className="min-w-0 space-y-2.5">
@@ -368,6 +425,7 @@ export function SmartCapture({
                   willMergeMetric={Boolean(existingMetricForSingle)}
                   willUpdateWorkout={Boolean(existingWorkoutForSingle)}
                   onCycleCategory={cycleCategory}
+                  onCycleExpenseCategory={cycleExpenseCategory}
                 />
               ) : (
                 <div className="flex flex-wrap items-center gap-1.5 text-muted">
@@ -397,7 +455,12 @@ export function SmartCapture({
                           <Dumbbell className="size-3 text-indigo-300" />
                           {item.title} ({item.exercises.length})
                         </>
-                      ) : item.kind === "reminder" ? (
+                      ) : item.kind === "expense" ? (
+                      <>
+                        <IndianRupee className="size-3 text-emerald-400" />
+                        {formatInr(item.amount)} · {item.merchant}
+                      </>
+                    ) : item.kind === "reminder" ? (
                         <>
                           <Bell className="size-3 text-amber-400" />
                           {item.title}
@@ -463,12 +526,14 @@ function SinglePreview({
   willMergeMetric,
   willUpdateWorkout,
   onCycleCategory,
+  onCycleExpenseCategory,
 }: {
   intent: ParsedIntent;
   completeMatch: ReturnType<typeof findCompleteMatch>;
   willMergeMetric: boolean;
   willUpdateWorkout: boolean;
   onCycleCategory: (current: Category) => void;
+  onCycleExpenseCategory: (current: ExpenseCategory) => void;
 }) {
   if (intent.kind === "task") {
     return (
@@ -531,6 +596,37 @@ function SinglePreview({
             {ex}
           </span>
         ))}
+      </div>
+    );
+  }
+
+  if (intent.kind === "expense") {
+    const when = intent.date === dateKey() ? "Today" : formatDateKey(intent.date);
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 ring-1 ring-emerald-400/30">
+          <IndianRupee className="size-3" />
+          {intent.expenseKind === "credit" ? "Credit" : "Expense"} · {when}
+        </span>
+        <button
+          type="button"
+          onClick={() => onCycleExpenseCategory(intent.category)}
+          title="Click to switch expense category"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-white transition-colors hover:border-emerald-400"
+        >
+          <span
+            className={`size-1.5 rounded-full ${EXPENSE_CATEGORY_DOT[intent.category]}`}
+          />
+          {intent.category}
+        </button>
+        <span className="font-semibold text-white">
+          {formatInr(intent.amount)} · {intent.merchant}
+        </span>
+        {intent.source !== "manual" ? (
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] uppercase text-muted">
+            {intent.source}
+          </span>
+        ) : null}
       </div>
     );
   }

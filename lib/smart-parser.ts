@@ -1,8 +1,12 @@
+import { parseExpenseText } from "@/lib/expense-parser";
 import { dateKey, isValidDateKey } from "@/lib/fitness";
 import { formatReminderTime, formatRepeatLabel } from "@/lib/notifications";
 import {
   CATEGORIES,
   type Category,
+  type ExpenseCategory,
+  type ExpenseKind,
+  type ExpenseSource,
   type Reminder,
   type ReminderRepeat,
   type Task,
@@ -46,6 +50,19 @@ export type ParsedReminderIntent = {
   scheduleLabel: string;
 };
 
+export type ParsedExpenseIntent = {
+  kind: "expense";
+  raw: string;
+  amount: number;
+  merchant: string;
+  category: ExpenseCategory;
+  date: string;
+  source: ExpenseSource;
+  expenseKind: ExpenseKind;
+  note: string;
+  refId?: string;
+};
+
 export type ParsedCompleteIntent = {
   kind: "complete";
   raw: string;
@@ -57,6 +74,7 @@ export type ParsedIntent =
   | ParsedMetricIntent
   | ParsedWorkoutIntent
   | ParsedReminderIntent
+  | ParsedExpenseIntent
   | ParsedCompleteIntent;
 
 const CATEGORY_KEYWORDS: Record<Category, RegExp[]> = {
@@ -546,6 +564,22 @@ export function parseSmartLine(input: string, now = new Date()): ParsedIntent | 
 
   const metric = parseMetricIntent(raw, now);
   if (metric) return metric;
+
+  const expense = parseExpenseText(raw, { now });
+  if (expense) {
+    return {
+      kind: "expense",
+      raw,
+      amount: expense.amount,
+      merchant: expense.merchant,
+      category: expense.category,
+      date: expense.date,
+      source: expense.source ?? "manual",
+      expenseKind: expense.kind ?? "debit",
+      note: expense.note ?? "",
+      refId: expense.refId,
+    };
+  }
 
   const reminder = parseReminderIntent(raw, now);
   if (reminder) return reminder;

@@ -2,29 +2,35 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Database, Download, LogOut, Plus, Trash2, Upload, X } from "lucide-react";
+import { useExpenses } from "@/components/expense-provider";
 import { useFitness } from "@/components/fitness-provider";
 import { useReminders } from "@/components/reminder-provider";
 import { useTasks } from "@/components/task-provider";
 import { db } from "@/lib/db";
+import { formatInr } from "@/lib/expense-parser";
 import { formatDateKey, isValidDateKey } from "@/lib/fitness";
 import { formatReminderTime, formatRepeatLabel } from "@/lib/notifications";
 import {
   CATEGORIES,
   CATEGORY_DOT,
+  EXPENSE_CATEGORIES,
   type Category,
   type DayMetrics,
+  type Expense,
+  type ExpenseCategory,
   type Reminder,
   type Task,
   type Workout,
 } from "@/lib/types";
 
-type TableName = "tasks" | "workouts" | "metrics" | "reminders";
+type TableName = "tasks" | "workouts" | "metrics" | "reminders" | "expenses";
 
 const TABLES: { id: TableName; label: string }[] = [
   { id: "tasks", label: "Tasks" },
   { id: "workouts", label: "Workouts" },
   { id: "metrics", label: "Metrics" },
   { id: "reminders", label: "Reminders" },
+  { id: "expenses", label: "Expenses" },
 ];
 
 function nowIso() {
@@ -156,20 +162,63 @@ function normaliseReminders(rows: unknown[]): Reminder[] {
   });
 }
 
+function normaliseExpenses(rows: unknown[]): Expense[] {
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const record = row as Partial<Expense>;
+    const amount = Number(record?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Every expense record needs a positive amount.");
+    }
+    let id = typeof record.id === "string" && record.id ? record.id : newId("exp");
+    while (seen.has(id)) id = newId("exp");
+    seen.add(id);
+    const stamp = typeof record.createdAt === "string" ? record.createdAt : nowIso();
+    return {
+      id,
+      amount: Math.round(amount * 100) / 100,
+      merchant:
+        typeof record.merchant === "string" && record.merchant.trim()
+          ? record.merchant.trim()
+          : "Expense",
+      category: EXPENSE_CATEGORIES.includes(record.category as ExpenseCategory)
+        ? (record.category as ExpenseCategory)
+        : "Other",
+      date:
+        typeof record.date === "string" && isValidDateKey(record.date)
+          ? record.date
+          : stamp.slice(0, 10),
+      source:
+        record.source === "hdfc" ||
+        record.source === "gpay" ||
+        record.source === "import"
+          ? record.source
+          : "manual",
+      kind: record.kind === "credit" ? "credit" : "debit",
+      note: typeof record.note === "string" ? record.note : "",
+      refId: typeof record.refId === "string" ? record.refId : undefined,
+      createdAt: stamp,
+      updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : stamp,
+    };
+  });
+}
+
 type ImportPayload = {
   tasks?: Task[];
   workouts?: Workout[];
   metrics?: DayMetrics[];
   reminders?: Reminder[];
+  expenses?: Expense[];
 };
 
-/** Accepts a full backup `{ tasks?, workouts?, metrics?, reminders? }` or a bare array for `activeTable`. */
+/** Accepts a full backup or a bare array for `activeTable`. */
 function parseImport(text: string, activeTable: TableName): ImportPayload {
   const parsed: unknown = JSON.parse(text);
   if (Array.isArray(parsed)) {
     if (activeTable === "tasks") return { tasks: normaliseTasks(parsed) };
     if (activeTable === "workouts") return { workouts: normaliseWorkouts(parsed) };
     if (activeTable === "reminders") return { reminders: normaliseReminders(parsed) };
+    if (activeTable === "expenses") return { expenses: normaliseExpenses(parsed) };
     return { metrics: normaliseMetrics(parsed) };
   }
 
@@ -179,19 +228,27 @@ function parseImport(text: string, activeTable: TableName): ImportPayload {
       workouts?: unknown;
       metrics?: unknown;
       reminders?: unknown;
+      expenses?: unknown;
     };
     const result: ImportPayload = {};
     if (Array.isArray(obj.tasks)) result.tasks = normaliseTasks(obj.tasks);
     if (Array.isArray(obj.workouts)) result.workouts = normaliseWorkouts(obj.workouts);
     if (Array.isArray(obj.metrics)) result.metrics = normaliseMetrics(obj.metrics);
     if (Array.isArray(obj.reminders)) result.reminders = normaliseReminders(obj.reminders);
-    if (result.tasks || result.workouts || result.metrics || result.reminders) {
+    if (Array.isArray(obj.expenses)) result.expenses = normaliseExpenses(obj.expenses);
+    if (
+      result.tasks ||
+      result.workouts ||
+      result.metrics ||
+      result.reminders ||
+      result.expenses
+    ) {
       return result;
     }
   }
 
   throw new Error(
-    "Expected a JSON array for the active table or an object with tasks/workouts/metrics/reminders arrays.",
+    "Expected a JSON array for the active table or an object with tasks/workouts/metrics/reminders/expenses arrays.",
   );
 }
 
@@ -223,6 +280,13 @@ export function AdminView() {
     hydrated: remindersHydrated,
     storageError: reminderStorageError,
   } = useReminders();
+  const {
+    expenses,
+    deleteExpense,
+    replaceExpenses,
+    hydrated: expensesHydrated,
+    storageError: expenseStorageError,
+  } = useExpenses();
 
   const [activeTable, setActiveTable] = useState<TableName>("tasks");
   const [rawId, setRawId] = useState<string | null>(null);
@@ -231,8 +295,10 @@ export function AdminView() {
   const [creating, setCreating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const hydrated = tasksHydrated && fitnessHydrated && remindersHydrated;
-  const storageError = taskStorageError || fitnessStorageError || reminderStorageError;
+  const hydrated =
+    tasksHydrated && fitnessHydrated && remindersHydrated && expensesHydrated;
+  const storageError =
+    taskStorageError || fitnessStorageError || reminderStorageError || expenseStorageError;
 
   const meta = useMemo(() => {
     const table = db.tables.find((entry) => entry.name === activeTable);
@@ -260,7 +326,7 @@ export function AdminView() {
     return () => {
       active = false;
     };
-  }, [tasks.length, workouts.length, metrics.length, reminders.length]);
+  }, [tasks.length, workouts.length, metrics.length, reminders.length, expenses.length]);
 
   const done = tasks.filter((task) => task.done).length;
   const sortedTasks = useMemo(
@@ -273,6 +339,7 @@ export function AdminView() {
     workouts: workouts.length,
     metrics: metrics.length,
     reminders: reminders.length,
+    expenses: expenses.length,
   };
   const activeCount = rowCounts[activeTable];
 
@@ -281,8 +348,9 @@ export function AdminView() {
     if (activeTable === "tasks") return tasks.find((task) => task.id === rawId);
     if (activeTable === "workouts") return workouts.find((workout) => workout.id === rawId);
     if (activeTable === "reminders") return reminders.find((rem) => rem.id === rawId);
+    if (activeTable === "expenses") return expenses.find((exp) => exp.id === rawId);
     return metrics.find((metric) => metric.date === rawId);
-  }, [rawId, activeTable, tasks, workouts, metrics, reminders]);
+  }, [rawId, activeTable, tasks, workouts, metrics, reminders, expenses]);
 
   function selectTable(next: TableName) {
     setActiveTable(next);
@@ -291,7 +359,7 @@ export function AdminView() {
   }
 
   function exportAllJson() {
-    const payload = { tasks, workouts, metrics, reminders };
+    const payload = { tasks, workouts, metrics, reminders, expenses };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
     });
@@ -301,7 +369,8 @@ export function AdminView() {
     link.download = `daily-backup-${nowIso().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
-    const total = tasks.length + workouts.length + metrics.length + reminders.length;
+    const total =
+      tasks.length + workouts.length + metrics.length + reminders.length + expenses.length;
     setStatus(`Exported ${total} record${total === 1 ? "" : "s"} across all tables.`);
   }
 
@@ -325,6 +394,10 @@ export function AdminView() {
         await replaceReminders(payload.reminders);
         updated.push(`${payload.reminders.length} reminders`);
       }
+      if (payload.expenses) {
+        await replaceExpenses(payload.expenses);
+        updated.push(`${payload.expenses.length} expenses`);
+      }
       setStatus(`Imported ${updated.join(", ")}.`);
       setRawId(null);
     } catch (error) {
@@ -344,6 +417,7 @@ export function AdminView() {
       if (activeTable === "tasks") await replaceTasks([]);
       else if (activeTable === "workouts") await replaceWorkouts([]);
       else if (activeTable === "reminders") await replaceReminders([]);
+      else if (activeTable === "expenses") await replaceExpenses([]);
       else await replaceMetrics([]);
       setRawId(null);
       setStatus(`Cleared "${activeTable}" table.`);
@@ -722,39 +796,83 @@ export function AdminView() {
               ))}
             </ul>
           )
-        ) : reminders.length === 0 ? (
+        ) : activeTable === "reminders" ? (
+          reminders.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-muted">No records in this table.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {reminders.map((reminder) => (
+                <li
+                  key={reminder.id}
+                  className="grid gap-2 px-3 py-3 sm:grid-cols-[1.4fr_1fr_auto] sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-100">{reminder.title}</p>
+                    <p className="text-xs text-muted">
+                      {formatReminderTime(reminder.nextAt)} · {formatRepeatLabel(reminder)}
+                    </p>
+                  </div>
+                  <span className="text-xs text-muted">
+                    {reminder.enabled ? "Active" : "Paused"}
+                  </span>
+                  <RowActions
+                    isRawOpen={rawId === reminder.id}
+                    label={reminder.title}
+                    onToggleRaw={() =>
+                      setRawId((current) => (current === reminder.id ? null : reminder.id))
+                    }
+                    onDelete={() => {
+                      if (window.confirm(`Delete reminder "${reminder.title}"?`)) {
+                        deleteReminder(reminder.id);
+                        if (rawId === reminder.id) setRawId(null);
+                        setStatus("Reminder record deleted.");
+                      }
+                    }}
+                  />
+                  {rawId === reminder.id && rawRecord ? (
+                    <pre className="col-span-full overflow-x-auto rounded-lg bg-canvas p-3 text-[11px] leading-relaxed text-muted">
+                      {JSON.stringify(rawRecord, null, 2)}
+                    </pre>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )
+        ) : expenses.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted">No records in this table.</p>
         ) : (
           <ul className="divide-y divide-line">
-            {reminders.map((reminder) => (
+            {expenses.map((expense) => (
               <li
-                key={reminder.id}
+                key={expense.id}
                 className="grid gap-2 px-3 py-3 sm:grid-cols-[1.4fr_1fr_auto] sm:items-center"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-100">{reminder.title}</p>
+                  <p className="truncate text-sm font-medium text-slate-100">
+                    {expense.merchant} · {formatInr(expense.amount)}
+                  </p>
                   <p className="text-xs text-muted">
-                    {formatReminderTime(reminder.nextAt)} · {formatRepeatLabel(reminder)}
+                    {expense.date} · {expense.category} · {expense.source.toUpperCase()}
                   </p>
                 </div>
                 <span className="text-xs text-muted">
-                  {reminder.enabled ? "Active" : "Paused"}
+                  {expense.kind === "credit" ? "Credit" : "Debit"}
                 </span>
                 <RowActions
-                  isRawOpen={rawId === reminder.id}
-                  label={reminder.title}
+                  isRawOpen={rawId === expense.id}
+                  label={expense.merchant}
                   onToggleRaw={() =>
-                    setRawId((current) => (current === reminder.id ? null : reminder.id))
+                    setRawId((current) => (current === expense.id ? null : expense.id))
                   }
                   onDelete={() => {
-                    if (window.confirm(`Delete reminder "${reminder.title}"?`)) {
-                      deleteReminder(reminder.id);
-                      if (rawId === reminder.id) setRawId(null);
-                      setStatus("Reminder record deleted.");
+                    if (window.confirm(`Delete expense "${expense.merchant}"?`)) {
+                      deleteExpense(expense.id);
+                      if (rawId === expense.id) setRawId(null);
+                      setStatus("Expense record deleted.");
                     }
                   }}
                 />
-                {rawId === reminder.id && rawRecord ? (
+                {rawId === expense.id && rawRecord ? (
                   <pre className="col-span-full overflow-x-auto rounded-lg bg-canvas p-3 text-[11px] leading-relaxed text-muted">
                     {JSON.stringify(rawRecord, null, 2)}
                   </pre>

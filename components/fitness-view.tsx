@@ -7,6 +7,7 @@ import { MetricsPanel } from "@/components/metrics-panel";
 import { ProgressRing } from "@/components/progress-ring";
 import { SmartCapture } from "@/components/smart-capture";
 import { useToast } from "@/components/toast-provider";
+import { WalkTracker } from "@/components/walk-tracker";
 import { WorkoutForm } from "@/components/workout-form";
 import { WorkoutItem } from "@/components/workout-item";
 import { formatWeekRange, WEEKLY_WORKOUT_GOAL, weekRange } from "@/lib/fitness";
@@ -130,6 +131,8 @@ export function FitnessView() {
         mode="fitness"
         placeholder='Type to log or update… "72.4 kg 8500 steps", "Push day: bench 3x8, dips", "done bench"'
       />
+
+      <WalkTracker />
 
       {storageError ? (
         <div
