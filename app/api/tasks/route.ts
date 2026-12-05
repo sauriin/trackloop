@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  appendLogEntry,
-  getStorageMode,
-  listServerTasks,
-  replaceServerTasks,
-} from "@/lib/task-store";
+import { listServerTasks, replaceServerTasks } from "@/lib/task-store";
 import type { Task } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
@@ -13,22 +8,14 @@ export async function GET() {
   try {
     const tasks = await listServerTasks();
     return NextResponse.json(
-      { tasks, storage: getStorageMode() },
+      { tasks },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not load tasks";
-    await appendLogEntry({
-      source: "tasks",
-      level: "error",
-      message: `GET /api/tasks failed: ${message}`,
-      meta: `storage=${getStorageMode()}`,
-    }).catch(() => undefined);
     return NextResponse.json(
       {
         tasks: [],
-        storage: getStorageMode(),
-        error: message,
+        error: error instanceof Error ? error.message : "Could not load tasks",
       },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
@@ -65,26 +52,13 @@ export async function PUT(request: Request) {
       }));
 
     await replaceServerTasks(sanitized);
-    await appendLogEntry({
-      source: "tasks",
-      level: "info",
-      message: `PUT /api/tasks synced ${sanitized.length} task${sanitized.length === 1 ? "" : "s"}`,
-      meta: `storage=${getStorageMode()}`,
-    }).catch(() => undefined);
     return NextResponse.json(
-      { ok: true, count: sanitized.length, storage: getStorageMode() },
+      { ok: true, count: sanitized.length },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not save tasks";
-    await appendLogEntry({
-      source: "tasks",
-      level: "error",
-      message: `PUT /api/tasks failed: ${message}`,
-      meta: `storage=${getStorageMode()}`,
-    }).catch(() => undefined);
     return NextResponse.json(
-      { error: message },
+      { error: error instanceof Error ? error.message : "Could not save tasks" },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }
