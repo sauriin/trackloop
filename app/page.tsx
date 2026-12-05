@@ -1,5 +1,5 @@
-import { CockpitView } from "@/components/cockpit-view";
+import { TaskTracker } from "@/components/task-tracker";
 
 export default function Page() {
-  return <CockpitView />;
+  return <TaskTracker />;
 }
