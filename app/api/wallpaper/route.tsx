@@ -1,5 +1,9 @@
 import { ImageResponse } from "next/og";
-import { listServerTasks } from "@/lib/task-store";
+import {
+  appendLogEntry,
+  getStorageMode,
+  listServerTasks,
+} from "@/lib/task-store";
 import { formatTime12, formatTimelineLabel, groupTasksForDay } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
@@ -41,8 +45,30 @@ export async function GET(request: Request) {
   const height = size === "phone" ? 2400 : 1080;
 
   const now = nowInTimeZone(tz);
-  const tasks = await listServerTasks().catch(() => []);
+  const preview = url.searchParams.get("preview") === "1";
+  let loadError: string | undefined;
+  const tasks = await listServerTasks().catch((err) => {
+    loadError = err instanceof Error ? err.message : "Could not read tasks";
+    return [];
+  });
   const { today, timeline, general } = groupTasksForDay(tasks, now);
+
+  if (loadError) {
+    await appendLogEntry({
+      source: "wallpaper",
+      level: "error",
+      message: `GET /api/wallpaper failed loading tasks: ${loadError}`,
+      meta: `storage=${getStorageMode()} · ${size} ${tone} ${tz}`,
+    }).catch(() => undefined);
+  } else if (!preview) {
+    const ua = request.headers.get("user-agent") ?? "";
+    await appendLogEntry({
+      source: "wallpaper",
+      level: "info",
+      message: `GET /api/wallpaper → ${width}x${height} ${tone} (${tz}) · ${tasks.length} tasks (${today.length} today)`,
+      meta: `storage=${getStorageMode()}${ua ? ` · ${ua.slice(0, 90)}` : ""}`,
+    }).catch(() => undefined);
+  }
 
   const isWhite = tone === "white";
   const bg = isWhite ? "#ffffff" : "#09090b";

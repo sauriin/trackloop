@@ -10,7 +10,9 @@ import {
   Minimize2,
   Monitor,
   Plus,
+  RefreshCw,
   Smartphone,
+  Terminal,
   Trash2,
 } from "lucide-react";
 import {
@@ -28,6 +30,16 @@ import {
 
 type WallpaperSize = "phone" | "desktop";
 type WallpaperTone = "white" | "black";
+type StorageMode = "postgres" | "sqlite-local" | "sqlite-tmp";
+
+type AppLogEntry = {
+  id: string;
+  source: string;
+  level: "info" | "error";
+  message: string;
+  meta?: string;
+  createdAt: string;
+};
 
 function newId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -50,6 +62,12 @@ export function TaskTracker() {
 
   // Auto-updating wallpaper URL & full-screen wallpaper mode
   const [autoSetupOpen, setAutoSetupOpen] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [logs, setLogs] = useState<AppLogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [storageMode, setStorageMode] = useState<StorageMode | null>(null);
+  const [logInput, setLogInput] = useState("");
+  const [logSaving, setLogSaving] = useState(false);
   const [wallpaperOnly, setWallpaperOnly] = useState(false);
   const [wpSize, setWpSize] = useState<WallpaperSize>("phone");
   const [wpTone, setWpTone] = useState<WallpaperTone>("white");
@@ -71,9 +89,10 @@ export function TaskTracker() {
       try {
         const res = await fetch("/api/tasks", { cache: "no-store" });
         if (!res.ok) return;
-        const payload = (await res.json()) as { tasks?: Task[] };
+        const payload = (await res.json()) as { tasks?: Task[]; storage?: StorageMode };
         const serverTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
         if (!active) return;
+        if (payload.storage) setStorageMode(payload.storage);
 
         if (serverTasks.length > 0) {
           setTasks(serverTasks);
@@ -197,7 +216,8 @@ export function TaskTracker() {
 
   const openCount = today.length + timeline.length + general.length;
   const wallpaperUrl = `${origin}/api/wallpaper?size=${wpSize}&tone=${wpTone}`;
-  const previewSrc = `/api/wallpaper?size=${wpSize}&tone=${wpTone}&v=${wpVersion}`;
+  const previewSrc = `/api/wallpaper?size=${wpSize}&tone=${wpTone}&preview=1&v=${wpVersion}`;
+  const logsApiUrl = `${origin}/api/logs`;
 
   async function copyUrl() {
     try {
@@ -206,6 +226,58 @@ export function TaskTracker() {
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Ignore clipboard failure.
+    }
+  }
+
+  async function loadLogs() {
+    setLogsLoading(true);
+    try {
+      const res = await fetch("/api/logs", { cache: "no-store" });
+      if (!res.ok) return;
+      const payload = (await res.json()) as {
+        storage?: StorageMode;
+        logs?: AppLogEntry[];
+      };
+      if (payload.storage) setStorageMode(payload.storage);
+      if (Array.isArray(payload.logs)) setLogs(payload.logs);
+    } catch {
+      // Ignore offline error.
+    } finally {
+      setLogsLoading(false);
+    }
+  }
+
+  async function submitLog(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = logInput.trim();
+    if (!message || logSaving) return;
+    setLogSaving(true);
+    try {
+      const res = await fetch("/api/logs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          source: "automate",
+          level: "error",
+          message,
+        }),
+      });
+      if (res.ok) {
+        setLogInput("");
+        await loadLogs();
+      }
+    } finally {
+      setLogSaving(false);
+    }
+  }
+
+  async function clearLogs() {
+    setLogsLoading(true);
+    try {
+      const res = await fetch("/api/logs", { method: "DELETE" });
+      if (res.ok) setLogs([]);
+    } finally {
+      setLogsLoading(false);
     }
   }
 
@@ -226,6 +298,23 @@ export function TaskTracker() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !logsOpen;
+              setLogsOpen(next);
+              if (next) void loadLogs();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              logsOpen
+                ? "border-zinc-950 bg-zinc-950 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:text-zinc-950"
+            }`}
+          >
+            <Terminal className="size-3.5" />
+            Logs
+          </button>
+
           <button
             type="button"
             onClick={() => setAutoSetupOpen((v) => !v)}
@@ -258,6 +347,113 @@ export function TaskTracker() {
           </button>
         </div>
       </header>
+
+      {/* Server & Automate Logs Panel */}
+      {logsOpen ? (
+        <section className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950">
+                Wallpaper &amp; Device Logs
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-600">
+                Storage:{" "}
+                <strong className="text-zinc-950">
+                  {storageMode === "postgres"
+                    ? "Neon Postgres (shared)"
+                    : storageMode === "sqlite-tmp"
+                      ? "Vercel /tmp (ephemeral — connect Neon DATABASE_URL)"
+                      : "Local SQLite"}
+                </strong>
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void loadLogs()}
+                disabled={logsLoading}
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-zinc-400 hover:text-zinc-950 disabled:opacity-50"
+              >
+                <RefreshCw className={`size-3 ${logsLoading ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() => void clearLogs()}
+                disabled={logsLoading || logs.length === 0}
+                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-zinc-400 hover:text-zinc-950 disabled:opacity-40"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void submitLog(e)} className="flex gap-2">
+            <input
+              type="text"
+              value={logInput}
+              onChange={(e) => setLogInput(e.target.value)}
+              placeholder="Paste Automate error or phone failure log…"
+              className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={logSaving || !logInput.trim()}
+              className="shrink-0 rounded-xl bg-zinc-950 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-40"
+            >
+              {logSaving ? "Saving…" : "Save log"}
+            </button>
+          </form>
+
+          <p className="text-[11px] text-zinc-500">
+            Automate failures can also <code className="font-mono">POST</code> text directly to{" "}
+            <code className="font-mono text-zinc-800">{logsApiUrl}</code>.
+          </p>
+
+          {logs.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-zinc-300 bg-white px-3 py-4 text-center text-xs text-zinc-500">
+              No log entries yet. Hit /api/wallpaper or paste an Automate error above.
+            </p>
+          ) : (
+            <ul className="max-h-64 space-y-1.5 overflow-y-auto">
+              {logs.map((entry) => (
+                <li
+                  key={entry.id}
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    entry.level === "error"
+                      ? "border-zinc-950 bg-zinc-950 text-white"
+                      : "border-zinc-200 bg-white text-zinc-900"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider opacity-70">
+                    <span>
+                      {entry.source} · {entry.level}
+                    </span>
+                    <span>
+                      {new Date(entry.createdAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                        second: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                  <p className="mt-1 break-words font-mono text-[11px] leading-relaxed">
+                    {entry.message}
+                  </p>
+                  {entry.meta ? (
+                    <p className="mt-0.5 break-all font-mono text-[10px] opacity-70">
+                      {entry.meta}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {/* Auto-Updating Lock-Screen Wallpaper URL & 1-Time Setup */}
       {autoSetupOpen ? (
