@@ -4,6 +4,31 @@ import type { Task } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
 
+/** Push a silent refresh trigger to LlamaLab Automate when configured. */
+async function notifyAutomateCloud(count: number): Promise<boolean> {
+  const secret = process.env.AUTOMATE_CLOUD_SECRET?.trim();
+  const to = process.env.AUTOMATE_CLOUD_TO?.trim();
+  if (!secret || !to) return false;
+
+  try {
+    const res = await fetch("https://llamalab.com/automate/cloud/message", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(2500),
+      body: JSON.stringify({
+        secret,
+        to,
+        device: process.env.AUTOMATE_CLOUD_DEVICE?.trim() || null,
+        priority: "high",
+        payload: String(count),
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET() {
   try {
     const tasks = await listServerTasks();
@@ -52,8 +77,9 @@ export async function PUT(request: Request) {
       }));
 
     await replaceServerTasks(sanitized);
+    const notified = await notifyAutomateCloud(sanitized.length);
     return NextResponse.json(
-      { ok: true, count: sanitized.length },
+      { ok: true, count: sanitized.length, notified },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
