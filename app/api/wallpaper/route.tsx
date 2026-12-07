@@ -1,6 +1,11 @@
 import { ImageResponse } from "next/og";
 import { listServerTasks } from "@/lib/task-store";
-import { formatTime12, formatTimelineLabel, groupTasksForDay } from "@/lib/tasks";
+import {
+  formatTime12,
+  formatTimelineLabel,
+  groupTasksForDay,
+  isOverdue,
+} from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +57,8 @@ export async function GET(request: Request) {
   const hlBg = isWhite ? "#09090b" : "#ffffff";
   const hlFg = isWhite ? "#ffffff" : "#09090b";
   const hlMuted = isWhite ? "#d4d4d8" : "#52525b";
+  const warnFg = isWhite ? "#dc2626" : "#f87171";
+  const hlWarnFg = isWhite ? "#f87171" : "#dc2626";
 
   const dateText = now
     .toLocaleDateString("en-US", {
@@ -170,7 +177,7 @@ export async function GET(request: Request) {
                     display: "flex",
                     fontSize: metaSize,
                     fontWeight: 600,
-                    color: hlMuted,
+                    color: isOverdue(task, now) ? hlWarnFg : hlMuted,
                   }}
                 >
                   {formatTime12(task.time)}
@@ -226,7 +233,8 @@ export async function GET(request: Request) {
                   style={{
                     display: "flex",
                     fontSize: metaSize,
-                    color: muted,
+                    fontWeight: isOverdue(task, now) ? 600 : 400,
+                    color: isOverdue(task, now) ? warnFg : muted,
                   }}
                 >
                   {formatTimelineLabel(task.date, task.time, now)}

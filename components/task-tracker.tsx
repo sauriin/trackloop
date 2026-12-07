@@ -10,9 +10,11 @@ import {
   Maximize2,
   Minimize2,
   Monitor,
+  Pencil,
   Plus,
   Smartphone,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   defaultTimeValue,
@@ -37,6 +39,133 @@ function newId() {
   return `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+type TaskFieldsProps = {
+  idPrefix: string;
+  title: string;
+  type: TaskType;
+  date: string;
+  time: string;
+  error: string;
+  autoFocus?: boolean;
+  onTitleChange: (next: string) => void;
+  onTypeChange: (next: TaskType) => void;
+  onDateChange: (next: string) => void;
+  onTimeChange: (next: string) => void;
+};
+
+/** Shared 3-field inputs used by both the create form and inline task editor. */
+function TaskFields({
+  idPrefix,
+  title,
+  type,
+  date,
+  time,
+  error,
+  autoFocus,
+  onTitleChange,
+  onTypeChange,
+  onDateChange,
+  onTimeChange,
+}: TaskFieldsProps) {
+  return (
+    <>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-title`} className="text-xs font-medium text-zinc-600">
+          Task
+        </label>
+        <input
+          id={`${idPrefix}-title`}
+          type="text"
+          value={title}
+          onChange={(event) => onTitleChange(event.target.value)}
+          placeholder="What needs to be done?"
+          autoFocus={autoFocus}
+          className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-950 outline-none placeholder:text-zinc-400 focus:border-zinc-950"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="block text-xs font-medium text-zinc-600">Type</span>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Task type">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={type === "general"}
+            onClick={() => onTypeChange("general")}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+              type === "general"
+                ? "border-zinc-950 bg-zinc-950 text-white"
+                : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
+            }`}
+          >
+            General
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={type === "timeline"}
+            onClick={() => onTypeChange("timeline")}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+              type === "timeline"
+                ? "border-zinc-950 bg-zinc-950 text-white"
+                : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
+            }`}
+          >
+            Timeline
+          </button>
+        </div>
+      </div>
+
+      {type === "timeline" ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${idPrefix}-date`}
+              className="flex items-center gap-1.5 text-xs font-medium text-zinc-600"
+            >
+              <Calendar className="size-3.5 text-zinc-500" /> Date
+            </label>
+            <input
+              id={`${idPrefix}-date`}
+              type="date"
+              required
+              value={date}
+              onChange={(event) => onDateChange(event.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 outline-none focus:border-zinc-950"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor={`${idPrefix}-time`}
+              className="flex items-center gap-1.5 text-xs font-medium text-zinc-600"
+            >
+              <Clock className="size-3.5 text-zinc-500" /> Time
+            </label>
+            <input
+              id={`${idPrefix}-time`}
+              type="time"
+              required
+              value={time}
+              onChange={(event) => onTimeChange(event.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 outline-none focus:border-zinc-950"
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600"
+        >
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 export function TaskTracker() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -48,7 +177,17 @@ export function TaskTracker() {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [error, setError] = useState("");
+  const [syncWarning, setSyncWarning] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Inline edit state for open tasks
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editType, setEditType] = useState<TaskType>("general");
+  const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   // Auto-updating wallpaper URL & full-screen wallpaper mode
   const [autoSetupOpen, setAutoSetupOpen] = useState(false);
@@ -116,14 +255,19 @@ export function TaskTracker() {
     setTasks(next);
     saveTasks(next);
     try {
-      await fetch("/api/tasks", {
+      const res = await fetch("/api/tasks", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ tasks: next }),
       });
+      if (!res.ok) {
+        setSyncWarning("Could not sync with server — changes saved locally only.");
+        return;
+      }
+      setSyncWarning("");
       setWpVersion((v) => v + 1);
     } catch {
-      // Keep localStorage state if offline.
+      setSyncWarning("Offline — changes saved locally only.");
     }
   }
 
@@ -170,18 +314,161 @@ export function TaskTracker() {
     }
   }
 
+  function startEdit(task: Task) {
+    setEditingId(task.id);
+    setEditTitle(task.title);
+    setEditType(task.type);
+    setEditDate(task.date || todayDateKey(now ?? new Date()));
+    setEditTime(task.time || defaultTimeValue(now ?? new Date()));
+    setEditError("");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditError("");
+  }
+
+  function handleSelectEditType(nextType: TaskType) {
+    setEditType(nextType);
+    if (nextType === "timeline") {
+      if (!editDate) setEditDate(todayDateKey(now ?? new Date()));
+      if (!editTime) setEditTime(defaultTimeValue(now ?? new Date()));
+    }
+    if (editError) setEditError("");
+  }
+
+  async function handleSaveEdit(event: React.FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    if (editSaving) return;
+    const cleanTitle = editTitle.trim();
+    if (!cleanTitle) {
+      setEditError("Enter a task.");
+      return;
+    }
+
+    if (editType === "timeline" && (!editDate || !editTime)) {
+      setEditError("Select date and time for a timeline task.");
+      return;
+    }
+
+    setEditSaving(true);
+    setEditError("");
+    try {
+      await commit(
+        tasks.map((task) =>
+          task.id === id
+            ? {
+                ...task,
+                title: cleanTitle,
+                type: editType,
+                date: editType === "timeline" ? editDate : undefined,
+                time: editType === "timeline" ? editTime : undefined,
+              }
+            : task,
+        ),
+      );
+      setEditingId(null);
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
   function toggleTask(id: string) {
-    commit(
-      tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),
+    const target = tasks.find((task) => task.id === id);
+    if (!target || target.done) return;
+    if (editingId === id) cancelEdit();
+    void commit(
+      tasks.map((task) => (task.id === id ? { ...task, done: true } : task)),
     );
   }
 
   function deleteTask(id: string) {
-    commit(tasks.filter((task) => task.id !== id));
+    if (editingId === id) cancelEdit();
+    void commit(tasks.filter((task) => task.id !== id));
   }
 
-  function clearDone() {
-    commit(tasks.filter((task) => !task.done));
+  function renderRowActions(task: Task, dark = false) {
+    if (wallpaperOnly) return null;
+    const btnClass = dark
+      ? "rounded-lg p-1 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+      : "rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-950";
+    return (
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() => startEdit(task)}
+          aria-label={`Edit "${task.title}"`}
+          className={btnClass}
+        >
+          <Pencil className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => deleteTask(task.id)}
+          aria-label={`Delete "${task.title}"`}
+          className={btnClass}
+        >
+          <Trash2 className="size-4" />
+        </button>
+      </div>
+    );
+  }
+
+  function renderEditForm(task: Task) {
+    return (
+      <form
+        onSubmit={(event) => void handleSaveEdit(event, task.id)}
+        className="w-full space-y-3 rounded-2xl border border-zinc-950 bg-white p-3.5 text-zinc-950 shadow-sm sm:p-4"
+      >
+        <TaskFields
+          idPrefix={`edit-${task.id}`}
+          title={editTitle}
+          type={editType}
+          date={editDate}
+          time={editTime}
+          error={editError}
+          autoFocus
+          onTitleChange={(next) => {
+            setEditTitle(next);
+            if (editError) setEditError("");
+          }}
+          onTypeChange={handleSelectEditType}
+          onDateChange={(next) => {
+            setEditDate(next);
+            if (editError) setEditError("");
+          }}
+          onTimeChange={(next) => {
+            setEditTime(next);
+            if (editError) setEditError("");
+          }}
+        />
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="submit"
+            disabled={editSaving}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-950 px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {editSaving ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                Saving…
+              </>
+            ) : (
+              "Save"
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={cancelEdit}
+            disabled={editSaving}
+            className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:border-zinc-400 hover:text-zinc-950 disabled:opacity-50"
+          >
+            <X className="size-3.5" />
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
   }
 
   const activeNow = now ?? new Date();
@@ -269,6 +556,15 @@ export function TaskTracker() {
           </button>
         </div>
       </header>
+
+      {syncWarning ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600"
+        >
+          {syncWarning}
+        </p>
+      ) : null}
 
       {/* Live Wallpaper URL & Preview */}
       {autoSetupOpen ? (
@@ -370,104 +666,28 @@ export function TaskTracker() {
           onSubmit={(event) => void handleSubmit(event)}
           className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:p-5"
         >
-          {/* 1. Task */}
-          <div className="space-y-1.5">
-            <label htmlFor="task-input" className="text-xs font-medium text-zinc-600">
-              1. Task
-            </label>
-            <input
-              id="task-input"
-              type="text"
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                if (error) setError("");
-              }}
-              placeholder="What needs to be done?"
-              autoFocus
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-950 outline-none placeholder:text-zinc-400 focus:border-zinc-950"
-            />
-          </div>
-
-          {/* 2. Type: General and Timeline */}
-          <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-zinc-600">2. Type</span>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Task type">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={type === "general"}
-                onClick={() => handleSelectType("general")}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                  type === "general"
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
-                }`}
-              >
-                General
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={type === "timeline"}
-                onClick={() => handleSelectType("timeline")}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                  type === "timeline"
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
-                }`}
-              >
-                Timeline
-              </button>
-            </div>
-          </div>
-
-          {/* 3. Date & Time (only when Timeline is selected) */}
-          {type === "timeline" ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="task-date"
-                  className="flex items-center gap-1.5 text-xs font-medium text-zinc-600"
-                >
-                  <Calendar className="size-3.5 text-zinc-500" /> Date
-                </label>
-                <input
-                  id="task-date"
-                  type="date"
-                  required
-                  value={date}
-                  onChange={(event) => {
-                    setDate(event.target.value);
-                    if (error) setError("");
-                  }}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 outline-none focus:border-zinc-950"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="task-time"
-                  className="flex items-center gap-1.5 text-xs font-medium text-zinc-600"
-                >
-                  <Clock className="size-3.5 text-zinc-500" /> Time
-                </label>
-                <input
-                  id="task-time"
-                  type="time"
-                  required
-                  value={time}
-                  onChange={(event) => {
-                    setTime(event.target.value);
-                    if (error) setError("");
-                  }}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 outline-none focus:border-zinc-950"
-                />
-              </div>
-            </div>
-          ) : null}
-
-          {error ? <p className="text-xs font-medium text-zinc-900">{error}</p> : null}
+          <TaskFields
+            idPrefix="task"
+            title={title}
+            type={type}
+            date={date}
+            time={time}
+            error={error}
+            autoFocus
+            onTitleChange={(next) => {
+              setTitle(next);
+              if (error) setError("");
+            }}
+            onTypeChange={handleSelectType}
+            onDateChange={(next) => {
+              setDate(next);
+              if (error) setError("");
+            }}
+            onTimeChange={(next) => {
+              setTime(next);
+              if (error) setError("");
+            }}
+          />
 
           <button
             type="submit"
@@ -508,6 +728,13 @@ export function TaskTracker() {
               <ul className="mt-3 divide-y divide-white/10">
                 {today.map((task) => {
                   const overdue = isOverdue(task, activeNow);
+                  if (editingId === task.id && !wallpaperOnly) {
+                    return (
+                      <li key={task.id} className="py-2.5 first:pt-0 last:pb-0">
+                        {renderEditForm(task)}
+                      </li>
+                    );
+                  }
                   return (
                     <li
                       key={task.id}
@@ -533,23 +760,14 @@ export function TaskTracker() {
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                             overdue
-                              ? "bg-white text-zinc-950"
+                              ? "bg-red-600 text-white"
                               : "border border-white/25 text-zinc-200"
                           }`}
                         >
                           <Clock className="size-3" />
                           {formatTime12(task.time)}
                         </span>
-                        {!wallpaperOnly ? (
-                          <button
-                            type="button"
-                            onClick={() => deleteTask(task.id)}
-                            aria-label={`Delete "${task.title}"`}
-                            className="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        ) : null}
+                        {renderRowActions(task, true)}
                       </div>
                     </li>
                   );
@@ -567,6 +785,9 @@ export function TaskTracker() {
               <ul className="space-y-2">
                 {timeline.map((task) => {
                   const overdue = isOverdue(task, activeNow);
+                  if (editingId === task.id && !wallpaperOnly) {
+                    return <li key={task.id}>{renderEditForm(task)}</li>;
+                  }
                   return (
                     <li
                       key={task.id}
@@ -590,7 +811,7 @@ export function TaskTracker() {
                           <span
                             className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                               overdue
-                                ? "border-zinc-950 bg-zinc-950 text-white"
+                                ? "border-red-600 bg-red-600 text-white"
                                 : "border-zinc-200 bg-zinc-100 text-zinc-700"
                             }`}
                           >
@@ -600,16 +821,7 @@ export function TaskTracker() {
                         </div>
                       </div>
 
-                      {!wallpaperOnly ? (
-                        <button
-                          type="button"
-                          onClick={() => deleteTask(task.id)}
-                          aria-label={`Delete "${task.title}"`}
-                          className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      ) : null}
+                      {renderRowActions(task)}
                     </li>
                   );
                 })}
@@ -624,39 +836,34 @@ export function TaskTracker() {
                 General
               </h2>
               <ul className="space-y-2">
-                {general.map((task) => (
-                  <li
-                    key={task.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-3.5 py-3 transition-colors hover:border-zinc-400 sm:px-4"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={task.done}
-                        aria-label={`Mark "${task.title}" as done`}
-                        onClick={() => toggleTask(task.id)}
-                        className="grid size-5 shrink-0 place-items-center rounded-md border border-zinc-300 bg-white text-transparent transition-colors hover:border-zinc-950"
-                      >
-                        <Check className="size-3.5" strokeWidth={3} />
-                      </button>
-                      <p className="min-w-0 flex-1 break-words text-sm font-medium text-zinc-950">
-                        {task.title}
-                      </p>
-                    </div>
+                {general.map((task) =>
+                  editingId === task.id && !wallpaperOnly ? (
+                    <li key={task.id}>{renderEditForm(task)}</li>
+                  ) : (
+                    <li
+                      key={task.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-3.5 py-3 transition-colors hover:border-zinc-400 sm:px-4"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={task.done}
+                          aria-label={`Mark "${task.title}" as done`}
+                          onClick={() => toggleTask(task.id)}
+                          className="grid size-5 shrink-0 place-items-center rounded-md border border-zinc-300 bg-white text-transparent transition-colors hover:border-zinc-950"
+                        >
+                          <Check className="size-3.5" strokeWidth={3} />
+                        </button>
+                        <p className="min-w-0 flex-1 break-words text-sm font-medium text-zinc-950">
+                          {task.title}
+                        </p>
+                      </div>
 
-                    {!wallpaperOnly ? (
-                      <button
-                        type="button"
-                        onClick={() => deleteTask(task.id)}
-                        aria-label={`Delete "${task.title}"`}
-                        className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
+                      {renderRowActions(task)}
+                    </li>
+                  ),
+                )}
               </ul>
             </section>
           ) : null}
@@ -668,50 +875,27 @@ export function TaskTracker() {
             </p>
           ) : null}
 
-          {/* 4. DONE */}
+          {/* 4. DONE (History) */}
           {done.length > 0 && !wallpaperOnly ? (
             <section className="space-y-2 pt-2">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
-                  Done ({done.length})
-                </h2>
-                <button
-                  type="button"
-                  onClick={clearDone}
-                  className="text-xs font-medium text-zinc-500 hover:text-zinc-950"
-                >
-                  Clear done
-                </button>
-              </div>
+              <h2 className="px-1 text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+                Done ({done.length})
+              </h2>
               <ul className="space-y-1.5">
                 {done.map((task) => (
                   <li
                     key={task.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 opacity-60 sm:px-4"
+                    className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 opacity-60 sm:px-4"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={task.done}
-                        aria-label={`Mark "${task.title}" as open`}
-                        onClick={() => toggleTask(task.id)}
-                        className="grid size-5 shrink-0 place-items-center rounded-md border border-zinc-950 bg-zinc-950 text-white"
-                      >
-                        <Check className="size-3.5" strokeWidth={3} />
-                      </button>
-                      <p className="min-w-0 flex-1 truncate text-sm text-zinc-500 line-through">
-                        {task.title}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteTask(task.id)}
-                      aria-label={`Delete "${task.title}"`}
-                      className="rounded-lg p-1 text-zinc-400 hover:text-zinc-950"
+                    <span
+                      aria-hidden="true"
+                      className="grid size-5 shrink-0 place-items-center rounded-md border border-zinc-950 bg-zinc-950 text-white"
                     >
-                      <Trash2 className="size-4" />
-                    </button>
+                      <Check className="size-3.5" strokeWidth={3} />
+                    </span>
+                    <p className="min-w-0 flex-1 truncate text-sm text-zinc-500 line-through">
+                      {task.title}
+                    </p>
                   </li>
                 ))}
               </ul>
