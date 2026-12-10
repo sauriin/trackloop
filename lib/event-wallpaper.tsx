@@ -19,21 +19,19 @@ function spacedTwoDigits(value: number): string {
 }
 
 /**
- * Generates the 1080x2400 or 1920x1080 PNG for the active Special Event:
+ * Generates the 1080x2400 phone PNG for the active Special Event:
  * - Tasks appear in the same Black & White layout near the top (when present)
- * - Countdown always stays anchored at the bottom
+ * - Countdown stays anchored in the lower section, raised clear of lock-screen bottom controls
  */
 export async function renderSpecialEventWallpaper(request: Request) {
   const url = new URL(request.url);
-  const size = url.searchParams.get("size") === "desktop" ? "desktop" : "phone";
   const tone = url.searchParams.get("tone") === "white" ? "white" : "black";
   const tz = url.searchParams.get("tz") || "Asia/Kolkata";
   const previewId = url.searchParams.get("id");
   const showTasks = url.searchParams.get("tasks") !== "0";
 
-  const width = size === "phone" ? 1080 : 1920;
-  const height = size === "phone" ? 2400 : 1080;
-  const isPhone = size === "phone";
+  const width = 1080;
+  const height = 2400;
 
   const now = nowInTimeZone(tz, url.searchParams.get("at"));
   const [events, tasks] = await Promise.all([
@@ -45,9 +43,9 @@ export async function renderSpecialEventWallpaper(request: Request) {
   const countdown = getEventCountdown(event, now);
   const { today, timeline, general } = groupTasksForDay(tasks, now);
 
-  const visibleToday = today.slice(0, isPhone ? 4 : 3);
-  const visibleTimeline = timeline.slice(0, isPhone ? 5 : 3);
-  const visibleGeneral = general.slice(0, isPhone ? 5 : 3);
+  const visibleToday = today.slice(0, 4);
+  const visibleTimeline = timeline.slice(0, 5);
+  const visibleGeneral = general.slice(0, 5);
   const hasTasks =
     visibleToday.length > 0 || visibleTimeline.length > 0 || visibleGeneral.length > 0;
 
@@ -70,11 +68,11 @@ export async function renderSpecialEventWallpaper(request: Request) {
     })
     .toUpperCase();
 
-  const padX = isPhone ? 84 : 110;
-  const topPad = isPhone ? 390 : 68;
-  const titleSize = isPhone ? 50 : 38;
-  const bodySize = isPhone ? 28 : 21;
-  const metaSize = isPhone ? 21 : 16;
+  const padX = 84;
+  const topPad = 390;
+  const titleSize = 50;
+  const bodySize = 28;
+  const metaSize = 21;
 
   const units = [
     { label: "MONTHS", value: countdown.months },
@@ -99,11 +97,11 @@ export async function renderSpecialEventWallpaper(request: Request) {
           paddingLeft: padX,
           paddingRight: padX,
           paddingTop: topPad,
-          paddingBottom: isPhone ? 130 : 56,
+          paddingBottom: 280,
           fontFamily: "sans-serif",
         }}
       >
-        <DoomsdayArtwork size={size} imageDataUrl={event.imageDataUrl} />
+        <DoomsdayArtwork imageDataUrl={event.imageDataUrl} />
 
         {/* TOP: Regular Daily Tasks in same B&W layout */}
         {hasTasks ? (
@@ -113,13 +111,12 @@ export async function renderSpecialEventWallpaper(request: Request) {
               display: "flex",
               flexDirection: "column",
               width: "100%",
-              maxWidth: isPhone ? "100%" : 860,
               backgroundColor: isWhite
                 ? "rgba(255, 255, 255, 0.90)"
                 : "rgba(9, 9, 11, 0.68)",
               color: fg,
-              borderRadius: isPhone ? 30 : 20,
-              padding: isPhone ? "34px 36px" : "24px 28px",
+              borderRadius: 30,
+              padding: "34px 36px",
             }}
           >
             {/* Date & Tasks Header */}
@@ -127,7 +124,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
               style={{
                 display: "flex",
                 flexDirection: "column",
-                marginBottom: isPhone ? 28 : 18,
+                marginBottom: 28,
               }}
             >
               <div
@@ -154,25 +151,21 @@ export async function renderSpecialEventWallpaper(request: Request) {
                   flexDirection: "column",
                   backgroundColor: hlBg,
                   color: hlFg,
-                  borderRadius: isPhone ? 24 : 16,
-                  padding: isPhone ? 28 : 18,
+                  borderRadius: 24,
+                  padding: 28,
                   marginBottom:
-                    visibleTimeline.length > 0 || visibleGeneral.length > 0
-                      ? isPhone
-                        ? 30
-                        : 18
-                      : 0,
+                    visibleTimeline.length > 0 || visibleGeneral.length > 0 ? 30 : 0,
                 }}
               >
                 <div
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    fontSize: isPhone ? 18 : 13,
+                    fontSize: 18,
                     fontWeight: 700,
                     letterSpacing: 2.5,
                     color: hlMuted,
-                    marginBottom: isPhone ? 18 : 10,
+                    marginBottom: 18,
                   }}
                 >
                   <span>TODAY · {today.length} DUE</span>
@@ -186,9 +179,8 @@ export async function renderSpecialEventWallpaper(request: Request) {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      paddingTop: idx === 0 ? 0 : isPhone ? 14 : 9,
-                      paddingBottom:
-                        idx === arr.length - 1 ? 0 : isPhone ? 14 : 9,
+                      paddingTop: idx === 0 ? 0 : 14,
+                      paddingBottom: idx === arr.length - 1 ? 0 : 14,
                       borderBottom:
                         idx === arr.length - 1
                           ? "none"
@@ -226,12 +218,12 @@ export async function renderSpecialEventWallpaper(request: Request) {
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  marginBottom: visibleGeneral.length > 0 ? (isPhone ? 26 : 16) : 0,
+                  marginBottom: visibleGeneral.length > 0 ? 26 : 0,
                 }}
               >
                 <div
                   style={{
-                    fontSize: isPhone ? 18 : 13,
+                    fontSize: 18,
                     fontWeight: 700,
                     letterSpacing: 2.5,
                     color: muted,
@@ -247,8 +239,8 @@ export async function renderSpecialEventWallpaper(request: Request) {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      paddingTop: isPhone ? 12 : 7,
-                      paddingBottom: isPhone ? 12 : 7,
+                      paddingTop: 12,
+                      paddingBottom: 12,
                       borderBottom: `1px solid ${line}`,
                     }}
                   >
@@ -282,7 +274,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <div
                   style={{
-                    fontSize: isPhone ? 18 : 13,
+                    fontSize: 18,
                     fontWeight: 700,
                     letterSpacing: 2.5,
                     color: muted,
@@ -297,8 +289,8 @@ export async function renderSpecialEventWallpaper(request: Request) {
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      paddingTop: isPhone ? 12 : 7,
-                      paddingBottom: isPhone ? 12 : 7,
+                      paddingTop: 12,
+                      paddingBottom: 12,
                       borderBottom: `1px solid ${line}`,
                       fontSize: bodySize,
                       fontWeight: 500,
@@ -314,7 +306,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
           <div style={{ display: "flex" }} />
         )}
 
-        {/* BOTTOM: Countdown ALWAYS pinned down */}
+        {/* BOTTOM: Countdown pinned in lower third, raised clear of bottom shortcuts */}
         <div
           style={{
             position: "relative",
@@ -327,11 +319,11 @@ export async function renderSpecialEventWallpaper(request: Request) {
         >
           <span
             style={{
-              fontSize: isPhone ? 32 : 38,
+              fontSize: 32,
               fontWeight: 700,
-              letterSpacing: isPhone ? 8 : 10,
+              letterSpacing: 8,
               color: "#ffffff",
-              marginBottom: isPhone ? 24 : 22,
+              marginBottom: 24,
               textAlign: "center",
             }}
           >
@@ -343,7 +335,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
               display: "flex",
               alignItems: "flex-start",
               justifyContent: "center",
-              gap: isPhone ? 16 : 26,
+              gap: 16,
             }}
           >
             {units.map((unit, idx) => (
@@ -357,9 +349,9 @@ export async function renderSpecialEventWallpaper(request: Request) {
                 >
                   <span
                     style={{
-                      fontSize: isPhone ? 58 : 76,
+                      fontSize: 58,
                       fontWeight: 400,
-                      letterSpacing: isPhone ? 4 : 6,
+                      letterSpacing: 4,
                       color: "#ffffff",
                       lineHeight: 1,
                     }}
@@ -368,11 +360,11 @@ export async function renderSpecialEventWallpaper(request: Request) {
                   </span>
                   <span
                     style={{
-                      fontSize: isPhone ? 13 : 15,
+                      fontSize: 13,
                       fontWeight: 700,
                       letterSpacing: 3,
                       color: "rgba(255, 255, 255, 0.85)",
-                      marginTop: isPhone ? 12 : 14,
+                      marginTop: 12,
                     }}
                   >
                     {unit.label}
@@ -383,11 +375,11 @@ export async function renderSpecialEventWallpaper(request: Request) {
                   <span
                     aria-hidden="true"
                     style={{
-                      fontSize: isPhone ? 50 : 68,
+                      fontSize: 50,
                       fontWeight: 400,
                       color: "rgba(255, 255, 255, 0.9)",
                       lineHeight: 0.95,
-                      paddingTop: isPhone ? 2 : 4,
+                      paddingTop: 2,
                     }}
                   >
                     :

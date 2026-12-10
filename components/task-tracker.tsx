@@ -11,7 +11,6 @@ import {
   Lock,
   Maximize2,
   Minimize2,
-  Monitor,
   Pencil,
   Plus,
   Smartphone,
@@ -32,7 +31,6 @@ import {
   type TaskType,
 } from "@/lib/tasks";
 
-type WallpaperSize = "phone" | "desktop";
 type WallpaperTone = "white" | "black";
 
 function newId() {
@@ -195,7 +193,6 @@ export function TaskTracker() {
   // Auto-updating wallpaper URL & full-screen wallpaper mode
   const [autoSetupOpen, setAutoSetupOpen] = useState(false);
   const [wallpaperOnly, setWallpaperOnly] = useState(false);
-  const [wpSize, setWpSize] = useState<WallpaperSize>("phone");
   const [wpTone, setWpTone] = useState<WallpaperTone>("white");
   const [wpVersion, setWpVersion] = useState(0);
   const [origin, setOrigin] = useState("http://localhost:3000");
@@ -497,8 +494,8 @@ export function TaskTracker() {
     : "";
 
   const openCount = today.length + timeline.length + general.length;
-  const wallpaperUrl = `${origin}/api/wallpaper?size=${wpSize}&tone=${wpTone}`;
-  const previewSrc = `/api/wallpaper?size=${wpSize}&tone=${wpTone}&v=${wpVersion}`;
+  const wallpaperUrl = `${origin}/api/wallpaper?size=phone&tone=${wpTone}`;
+  const previewSrc = `/api/wallpaper?size=phone&tone=${wpTone}&v=${wpVersion}`;
 
   async function copyUrl() {
     try {
@@ -603,30 +600,10 @@ export function TaskTracker() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setWpSize("phone")}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  wpSize === "phone"
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-600"
-                }`}
-              >
-                <Smartphone className="size-3.5" /> Phone
-              </button>
-              <button
-                type="button"
-                onClick={() => setWpSize("desktop")}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  wpSize === "desktop"
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-600"
-                }`}
-              >
-                <Monitor className="size-3.5" /> Desktop
-              </button>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+              <Smartphone className="size-3.5" />
+              Phone Lock-Screen (1080×2400)
+            </span>
 
             <div className="flex items-center gap-1.5">
               <button
@@ -673,9 +650,7 @@ export function TaskTracker() {
             <img
               src={previewSrc}
               alt="Live server wallpaper preview"
-              className={`mx-auto rounded-lg border border-zinc-200 object-contain ${
-                wpSize === "phone" ? "max-h-96" : "w-full"
-              }`}
+              className="mx-auto max-h-96 rounded-lg border border-zinc-200 object-contain"
             />
           </div>
         </section>

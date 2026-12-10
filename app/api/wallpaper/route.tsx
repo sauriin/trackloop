@@ -10,14 +10,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** Generates the 1080x2400 phone Black & White Tasks lock-screen PNG. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const size = url.searchParams.get("size") === "desktop" ? "desktop" : "phone";
   const tone = url.searchParams.get("tone") === "black" ? "black" : "white";
   const tz = url.searchParams.get("tz") || "Asia/Kolkata";
 
-  const width = size === "phone" ? 1080 : 1920;
-  const height = size === "phone" ? 2400 : 1080;
+  const width = 1080;
+  const height = 2400;
 
   const now = nowInTimeZone(tz, url.searchParams.get("at"));
   const tasks = await listServerTasks().catch(() => []);
@@ -42,14 +42,14 @@ export async function GET(request: Request) {
     })
     .toUpperCase();
 
-  const padX = size === "phone" ? 84 : 130;
-  const topPad = size === "phone" ? 420 : 88;
-  const titleSize = size === "phone" ? 56 : 42;
-  const bodySize = size === "phone" ? 30 : 22;
-  const metaSize = size === "phone" ? 23 : 17;
+  const padX = 84;
+  const topPad = 420;
+  const titleSize = 56;
+  const bodySize = 30;
+  const metaSize = 23;
 
-  const visibleTimeline = timeline.slice(0, size === "phone" ? 7 : 5);
-  const visibleGeneral = general.slice(0, size === "phone" ? 7 : 5);
+  const visibleTimeline = timeline.slice(0, 7);
+  const visibleGeneral = general.slice(0, 7);
 
   const response = new ImageResponse(
     (
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
           style={{
             display: "flex",
             flexDirection: "column",
-            marginBottom: size === "phone" ? 44 : 28,
+            marginBottom: 44,
           }}
         >
           <div
@@ -100,20 +100,20 @@ export async function GET(request: Request) {
               flexDirection: "column",
               backgroundColor: hlBg,
               color: hlFg,
-              borderRadius: size === "phone" ? 28 : 20,
-              padding: size === "phone" ? 36 : 24,
-              marginBottom: size === "phone" ? 42 : 28,
+              borderRadius: 28,
+              padding: 36,
+              marginBottom: 42,
             }}
           >
             <div
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                fontSize: size === "phone" ? 20 : 15,
+                fontSize: 20,
                 fontWeight: 700,
                 letterSpacing: 2.5,
                 color: hlMuted,
-                marginBottom: size === "phone" ? 24 : 16,
+                marginBottom: 24,
               }}
             >
               <span>TODAY · {today.length} DUE</span>
@@ -127,9 +127,8 @@ export async function GET(request: Request) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  paddingTop: idx === 0 ? 0 : size === "phone" ? 18 : 12,
-                  paddingBottom:
-                    idx === Math.min(today.length, 6) - 1 ? 0 : size === "phone" ? 18 : 12,
+                  paddingTop: idx === 0 ? 0 : 18,
+                  paddingBottom: idx === Math.min(today.length, 6) - 1 ? 0 : 18,
                   borderBottom:
                     idx === Math.min(today.length, 6) - 1
                       ? "none"
@@ -167,12 +166,12 @@ export async function GET(request: Request) {
             style={{
               display: "flex",
               flexDirection: "column",
-              marginBottom: size === "phone" ? 36 : 24,
+              marginBottom: 36,
             }}
           >
             <div
               style={{
-                fontSize: size === "phone" ? 20 : 14,
+                fontSize: 20,
                 fontWeight: 700,
                 letterSpacing: 2.5,
                 color: muted,
@@ -188,8 +187,8 @@ export async function GET(request: Request) {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  paddingTop: size === "phone" ? 16 : 10,
-                  paddingBottom: size === "phone" ? 16 : 10,
+                  paddingTop: 16,
+                  paddingBottom: 16,
                   borderBottom: `1px solid ${line}`,
                 }}
               >
@@ -223,7 +222,7 @@ export async function GET(request: Request) {
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div
               style={{
-                fontSize: size === "phone" ? 20 : 14,
+                fontSize: 20,
                 fontWeight: 700,
                 letterSpacing: 2.5,
                 color: muted,
@@ -238,8 +237,8 @@ export async function GET(request: Request) {
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  paddingTop: size === "phone" ? 14 : 9,
-                  paddingBottom: size === "phone" ? 14 : 9,
+                  paddingTop: 14,
+                  paddingBottom: 14,
                   borderBottom: `1px solid ${line}`,
                   fontSize: bodySize,
                   fontWeight: 500,

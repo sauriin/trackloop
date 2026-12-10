@@ -10,14 +10,12 @@ import {
   Lock,
   Maximize2,
   Minimize2,
-  Monitor,
   RefreshCw,
   Smartphone,
   Timer,
 } from "lucide-react";
 
 type SourceMode = "event-tasks" | "event-only" | "tasks-white" | "tasks-black";
-type DeviceSize = "phone" | "desktop";
 type TimePreset = "live" | "dec17-midnight" | "dec17-after" | "dec25" | "custom";
 
 function formatLockClock(date: Date) {
@@ -50,7 +48,6 @@ function parseOverrideDate(atValue: string): Date | null {
 
 export function LockScreenTester() {
   const [source, setSource] = useState<SourceMode>("event-tasks");
-  const [size, setSize] = useState<DeviceSize>("phone");
   const [preset, setPreset] = useState<TimePreset>("live");
   const [customDate, setCustomDate] = useState("2026-12-17");
   const [customTime, setCustomTime] = useState("00:01");
@@ -82,15 +79,15 @@ export function LockScreenTester() {
 
   const baseEndpoint = (() => {
     if (source === "event-tasks") {
-      return `/api/event/wallpaper?size=${size}&tz=Asia/Kolkata`;
+      return "/api/event/wallpaper?size=phone&tz=Asia/Kolkata";
     }
     if (source === "event-only") {
-      return `/api/event/wallpaper?size=${size}&tz=Asia/Kolkata&tasks=0`;
+      return "/api/event/wallpaper?size=phone&tz=Asia/Kolkata&tasks=0";
     }
     if (source === "tasks-black") {
-      return `/api/wallpaper?size=${size}&tone=black&tz=Asia/Kolkata`;
+      return "/api/wallpaper?size=phone&tone=black&tz=Asia/Kolkata";
     }
-    return `/api/wallpaper?size=${size}&tone=white&tz=Asia/Kolkata`;
+    return "/api/wallpaper?size=phone&tone=white&tz=Asia/Kolkata";
   })();
 
   const previewSrc = `${baseEndpoint}${
@@ -241,34 +238,12 @@ export function LockScreenTester() {
               </div>
             </div>
 
-            {/* 2. Size + Clock Overlay */}
+            {/* 2. Phone Format + Clock Overlay */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => triggerRefresh(() => setSize("phone"))}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                    size === "phone"
-                      ? "border-zinc-950 bg-zinc-950 text-white"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400"
-                  }`}
-                >
-                  <Smartphone className="size-3.5" />
-                  Phone
-                </button>
-                <button
-                  type="button"
-                  onClick={() => triggerRefresh(() => setSize("desktop"))}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                    size === "desktop"
-                      ? "border-zinc-950 bg-zinc-950 text-white"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400"
-                  }`}
-                >
-                  <Monitor className="size-3.5" />
-                  Desktop
-                </button>
-              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+                <Smartphone className="size-3.5" />
+                Phone (1080×2400)
+              </span>
 
               <button
                 type="button"
@@ -365,72 +340,42 @@ export function LockScreenTester() {
 
           {/* Simulated Lock-Screen Frame */}
           <section aria-label="Lock screen device preview" className="flex justify-center">
-            {size === "phone" ? (
-              <div className="relative w-[300px] overflow-hidden rounded-[2.6rem] border-[6px] border-zinc-950 bg-zinc-950 shadow-2xl sm:w-[324px]">
-                <div className="relative aspect-[9/20] w-full overflow-hidden rounded-[2.2rem]">
-                  <img
-                    src={previewSrc}
-                    alt="Simulated phone lock screen wallpaper"
-                    onLoad={() => setLoadingImg(false)}
-                    onError={() => setLoadingImg(false)}
-                    className="h-full w-full object-cover"
-                  />
+            <div className="relative w-[300px] overflow-hidden rounded-[2.6rem] border-[6px] border-zinc-950 bg-zinc-950 shadow-2xl sm:w-[324px]">
+              <div className="relative aspect-[9/20] w-full overflow-hidden rounded-[2.2rem]">
+                <img
+                  src={previewSrc}
+                  alt="Simulated phone lock screen wallpaper"
+                  onLoad={() => setLoadingImg(false)}
+                  onError={() => setLoadingImg(false)}
+                  className="h-full w-full object-cover"
+                />
 
-                  {showClockOverlay ? (
-                    <div
-                      className={`pointer-events-none absolute inset-x-0 top-6 flex flex-col items-center text-center ${
-                        isLightWallpaper
-                          ? "text-zinc-950"
-                          : "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
-                      }`}
-                    >
-                      <Lock className="mb-1.5 size-3.5 opacity-80" />
-                      <span className="text-5xl font-light tracking-tight tabular-nums">
-                        {clockDisplay.time}
-                      </span>
-                      <span className="mt-1 text-[11px] font-medium opacity-85">
-                        {clockDisplay.date}
-                      </span>
-                    </div>
-                  ) : null}
-
+                {showClockOverlay ? (
                   <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute bottom-2 left-1/2 h-1 w-24 -translate-x-1/2 rounded-full ${
-                      isLightWallpaper ? "bg-zinc-950/35" : "bg-white/45"
+                    className={`pointer-events-none absolute inset-x-0 top-6 flex flex-col items-center text-center ${
+                      isLightWallpaper
+                        ? "text-zinc-950"
+                        : "text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"
                     }`}
-                  />
-                </div>
+                  >
+                    <Lock className="mb-1.5 size-3.5 opacity-80" />
+                    <span className="text-5xl font-light tracking-tight tabular-nums">
+                      {clockDisplay.time}
+                    </span>
+                    <span className="mt-1 text-[11px] font-medium opacity-85">
+                      {clockDisplay.date}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute bottom-2 left-1/2 h-1 w-24 -translate-x-1/2 rounded-full ${
+                    isLightWallpaper ? "bg-zinc-950/35" : "bg-white/45"
+                  }`}
+                />
               </div>
-            ) : (
-              <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border-[5px] border-zinc-950 bg-zinc-950 shadow-2xl">
-                <div className="relative aspect-video w-full overflow-hidden">
-                  <img
-                    src={previewSrc}
-                    alt="Simulated desktop lock screen wallpaper"
-                    onLoad={() => setLoadingImg(false)}
-                    onError={() => setLoadingImg(false)}
-                    className="h-full w-full object-cover"
-                  />
-                  {showClockOverlay ? (
-                    <div
-                      className={`pointer-events-none absolute bottom-5 left-6 flex flex-col ${
-                        isLightWallpaper
-                          ? "text-zinc-950"
-                          : "text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
-                      }`}
-                    >
-                      <span className="text-4xl font-light tracking-tight tabular-nums">
-                        {clockDisplay.time}
-                      </span>
-                      <span className="text-xs font-medium opacity-85">
-                        {clockDisplay.date}
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            )}
+            </div>
           </section>
         </div>
       </div>

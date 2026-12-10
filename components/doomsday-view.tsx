@@ -345,14 +345,14 @@ export function DoomsdayView() {
       <img
         src={activeImageSrc}
         alt={activeEvent.title || "Special Event Wallpaper"}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top md:object-[center_18%]"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/85 md:via-black/35"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/85"
       />
 
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-6 px-4 py-6">
         {/* Top Controls */}
         <header className="relative z-20 flex flex-wrap items-center justify-between gap-2">
           {!wallpaperOnly ? (
@@ -826,10 +826,10 @@ export function DoomsdayView() {
           </section>
         ) : null}
 
-        {/* BOTTOM: Cinematic Borderless Floating Countdown ALWAYS down */}
+        {/* BOTTOM: Cinematic Borderless Floating Countdown raised clear of bottom bar */}
         <section
           aria-label="Special event live countdown"
-          className="mt-auto flex w-full flex-col items-center pb-8 text-center sm:pb-10"
+          className="mt-auto flex w-full flex-col items-center pb-20 text-center sm:pb-24"
         >
           <h1 className="text-base font-bold uppercase tracking-[0.26em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] sm:text-2xl sm:tracking-[0.3em]">
             {headline}

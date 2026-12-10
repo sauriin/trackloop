@@ -17,7 +17,6 @@ function getDefaultBgDataUrl(): string | null {
 }
 
 type ArtworkProps = {
-  size: "phone" | "desktop";
   imageDataUrl?: string | null;
 };
 
@@ -26,8 +25,7 @@ type ArtworkProps = {
  * Renders the user-uploaded image data URL when present, otherwise falls back
  * to public/doomsday-bg.jpg, with a smooth gradient scrim behind the timer.
  */
-export function DoomsdayArtwork({ size, imageDataUrl }: ArtworkProps) {
-  const isPhone = size === "phone";
+export function DoomsdayArtwork({ imageDataUrl }: ArtworkProps) {
   const resolvedSrc =
     imageDataUrl && imageDataUrl.startsWith("data:image/")
       ? imageDataUrl
@@ -49,16 +47,16 @@ export function DoomsdayArtwork({ size, imageDataUrl }: ArtworkProps) {
         <img
           src={resolvedSrc}
           alt=""
-          width={isPhone ? 1080 : 1920}
-          height={isPhone ? 2400 : 1080}
+          width={1080}
+          height={2400}
           style={{
             position: "absolute",
             top: 0,
             left: 0,
-            width: isPhone ? 1080 : 1920,
-            height: isPhone ? 2400 : 1080,
+            width: 1080,
+            height: 2400,
             objectFit: "cover",
-            objectPosition: isPhone ? "center top" : "center 18%",
+            objectPosition: "center top",
           }}
         />
       ) : null}
@@ -71,9 +69,8 @@ export function DoomsdayArtwork({ size, imageDataUrl }: ArtworkProps) {
           bottom: 0,
           left: 0,
           display: "flex",
-          backgroundImage: isPhone
-            ? "linear-gradient(180deg, rgba(2,5,3,0.42) 0%, rgba(2,5,3,0.28) 38%, rgba(2,5,3,0.12) 62%, rgba(2,5,3,0.82) 100%)"
-            : "linear-gradient(180deg, rgba(2,5,3,0.52) 0%, rgba(2,5,3,0.22) 55%, rgba(2,5,3,0.86) 100%)",
+          backgroundImage:
+            "linear-gradient(180deg, rgba(2,5,3,0.42) 0%, rgba(2,5,3,0.22) 38%, rgba(2,5,3,0.14) 58%, rgba(2,5,3,0.78) 82%, rgba(2,5,3,0.9) 100%)",
         }}
       />
     </div>
