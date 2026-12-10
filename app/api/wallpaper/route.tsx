@@ -5,36 +5,10 @@ import {
   formatTimelineLabel,
   groupTasksForDay,
   isOverdue,
+  nowInTimeZone,
 } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
-
-function nowInTimeZone(timeZone: string): Date {
-  try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    }).formatToParts(new Date());
-
-    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? "0");
-    return new Date(
-      get("year"),
-      get("month") - 1,
-      get("day"),
-      get("hour") % 24,
-      get("minute"),
-      get("second"),
-    );
-  } catch {
-    return new Date();
-  }
-}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);

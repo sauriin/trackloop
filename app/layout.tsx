@@ -15,11 +15,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="font-sans">
-        <main className="mx-auto min-h-dvh w-full max-w-xl px-4 py-8 sm:px-6 sm:py-12">
-          {children}
-        </main>
-      </body>
+      <body className="font-sans">{children}</body>
     </html>
   );
 }

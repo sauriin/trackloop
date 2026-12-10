@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
@@ -13,6 +14,7 @@ import {
   Pencil,
   Plus,
   Smartphone,
+  Timer,
   Trash2,
   X,
 } from "lucide-react";
@@ -524,6 +526,14 @@ export function TaskTracker() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <Link
+            href="/event"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
+          >
+            <Timer className="size-3.5" />
+            Special Event
+          </Link>
+
           <button
             type="button"
             onClick={() => setAutoSetupOpen((v) => !v)}

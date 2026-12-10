@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { neon } from "@neondatabase/serverless";
-import type { Task } from "@/lib/tasks";
+import {
+  DEFAULT_SPECIAL_EVENT,
+  sortSpecialEvents,
+  type SpecialEventConfig,
+  type Task,
+} from "@/lib/tasks";
 
 type TaskRow = {
   id: string;
@@ -12,6 +17,26 @@ type TaskRow = {
   done: number | boolean;
   created_at: string;
 };
+
+type SpecialEventRow = {
+  id: string;
+  title: string;
+  target_date: string;
+  target_time: string;
+  image_data_url: string | null;
+  updated_at: string;
+};
+
+function rowToEvent(row: SpecialEventRow): SpecialEventConfig {
+  return {
+    id: row.id,
+    title: row.title,
+    targetDate: row.target_date,
+    targetTime: row.target_time,
+    imageDataUrl: row.image_data_url ?? null,
+    updatedAt: row.updated_at,
+  };
+}
 
 function rowToTask(row: TaskRow): Task {
   return {
@@ -47,6 +72,14 @@ async function getSqliteDb() {
       done INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS special_events (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      target_date TEXT NOT NULL,
+      target_time TEXT NOT NULL,
+      image_data_url TEXT,
+      updated_at TEXT NOT NULL
+    );
   `);
   return sqlite;
 }
@@ -61,6 +94,16 @@ async function ensurePgTable(sql: ReturnType<typeof neon<false, false>>) {
       time TEXT,
       done BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TEXT NOT NULL
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS special_events (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      target_date TEXT NOT NULL,
+      target_time TEXT NOT NULL,
+      image_data_url TEXT,
+      updated_at TEXT NOT NULL
     )
   `;
 }
@@ -127,4 +170,86 @@ export async function replaceServerTasks(tasks: Task[]): Promise<void> {
       task.createdAt,
     );
   }
+}
+
+export async function listServerSpecialEvents(): Promise<SpecialEventConfig[]> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    const rows = (await sql`
+      SELECT id, title, target_date, target_time, image_data_url, updated_at
+      FROM special_events
+      ORDER BY target_date ASC, target_time ASC
+    `) as SpecialEventRow[];
+    return rows.length > 0 ? sortSpecialEvents(rows.map(rowToEvent)) : [DEFAULT_SPECIAL_EVENT];
+  }
+
+  const sqlite = await getSqliteDb();
+  const rows = sqlite
+    .prepare(
+      "SELECT id, title, target_date, target_time, image_data_url, updated_at FROM special_events ORDER BY target_date ASC, target_time ASC",
+    )
+    .all() as SpecialEventRow[];
+  return rows.length > 0 ? sortSpecialEvents(rows.map(rowToEvent)) : [DEFAULT_SPECIAL_EVENT];
+}
+
+export async function upsertServerSpecialEvent(event: SpecialEventConfig): Promise<void> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    await sql`
+      INSERT INTO special_events (id, title, target_date, target_time, image_data_url, updated_at)
+      VALUES (
+        ${event.id},
+        ${event.title},
+        ${event.targetDate},
+        ${event.targetTime},
+        ${event.imageDataUrl ?? null},
+        ${event.updatedAt}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        target_date = EXCLUDED.target_date,
+        target_time = EXCLUDED.target_time,
+        image_data_url = EXCLUDED.image_data_url,
+        updated_at = EXCLUDED.updated_at
+    `;
+    return;
+  }
+
+  const sqlite = await getSqliteDb();
+  sqlite
+    .prepare(`
+      INSERT INTO special_events (id, title, target_date, target_time, image_data_url, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        target_date = excluded.target_date,
+        target_time = excluded.target_time,
+        image_data_url = excluded.image_data_url,
+        updated_at = excluded.updated_at
+    `)
+    .run(
+      event.id,
+      event.title,
+      event.targetDate,
+      event.targetTime,
+      event.imageDataUrl ?? null,
+      event.updatedAt,
+    );
+}
+
+export async function deleteServerSpecialEvent(id: string): Promise<void> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    await sql`DELETE FROM special_events WHERE id = ${id}`;
+    return;
+  }
+
+  const sqlite = await getSqliteDb();
+  sqlite.prepare("DELETE FROM special_events WHERE id = ?").run(id);
 }
