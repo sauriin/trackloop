@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
   Monitor,
@@ -525,7 +526,7 @@ export function TaskTracker() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Link
             href="/event"
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
@@ -533,6 +534,16 @@ export function TaskTracker() {
             <Timer className="size-3.5" />
             Special Event
           </Link>
+
+          {process.env.NODE_ENV === "development" ? (
+            <Link
+              href="/lock-screen"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
+            >
+              <Lock className="size-3.5" />
+              Lock Screen
+            </Link>
+          ) : null}
 
           <button
             type="button"

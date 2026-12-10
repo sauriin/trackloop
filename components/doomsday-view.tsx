@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Calendar,
+  Check,
   Clock,
   Download,
   Eye,
   ImagePlus,
   Loader2,
+  Lock,
   Maximize2,
   Minimize2,
   Pencil,
@@ -21,12 +23,19 @@ import {
 import {
   DEFAULT_SPECIAL_EVENT,
   formatEventSubline,
+  formatTime12,
+  formatTimelineLabel,
   getEventCountdown,
+  groupTasksForDay,
+  isOverdue,
   loadSpecialEvents,
+  loadTasks,
   pickActiveSpecialEvent,
   saveSpecialEvents,
+  saveTasks,
   sortSpecialEvents,
   type SpecialEventConfig,
+  type Task,
 } from "@/lib/tasks";
 
 /** Resizes/compresses an uploaded image client-side into a compact JPEG data URL. */
@@ -71,6 +80,8 @@ function formatTwoDigits(value: number): string {
 
 export function DoomsdayView() {
   const [events, setEvents] = useState<SpecialEventConfig[]>([DEFAULT_SPECIAL_EVENT]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasksHydrated, setTasksHydrated] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const [wallpaperOnly, setWallpaperOnly] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -88,21 +99,39 @@ export function DoomsdayView() {
 
   useEffect(() => {
     let active = true;
-    const local = loadSpecialEvents();
-    setEvents(local);
+    const localEvents = loadSpecialEvents();
+    const localTasks = loadTasks();
+    setEvents(localEvents);
+    setTasks(localTasks);
     setNow(new Date());
 
     async function syncFromServer() {
       try {
-        const res = await fetch("/api/event", { cache: "no-store" });
-        if (!res.ok) return;
-        const payload = (await res.json()) as { events?: SpecialEventConfig[] };
-        if (!active || !Array.isArray(payload.events) || payload.events.length === 0) return;
-        const sorted = sortSpecialEvents(payload.events);
-        setEvents(sorted);
-        saveSpecialEvents(sorted);
+        const [eventRes, taskRes] = await Promise.all([
+          fetch("/api/event", { cache: "no-store" }),
+          fetch("/api/tasks", { cache: "no-store" }),
+        ]);
+
+        if (active && eventRes.ok) {
+          const payload = (await eventRes.json()) as { events?: SpecialEventConfig[] };
+          if (Array.isArray(payload.events) && payload.events.length > 0) {
+            const sorted = sortSpecialEvents(payload.events);
+            setEvents(sorted);
+            saveSpecialEvents(sorted);
+          }
+        }
+
+        if (active && taskRes.ok) {
+          const taskPayload = (await taskRes.json()) as { tasks?: Task[] };
+          if (Array.isArray(taskPayload.tasks) && taskPayload.tasks.length > 0) {
+            setTasks(taskPayload.tasks);
+            saveTasks(taskPayload.tasks);
+          }
+        }
       } catch {
         // Keep localStorage fallback if offline.
+      } finally {
+        if (active) setTasksHydrated(true);
       }
     }
 
@@ -114,6 +143,19 @@ export function DoomsdayView() {
       window.clearInterval(id);
     };
   }, []);
+
+  function markTaskDone(id: string) {
+    const target = tasks.find((t) => t.id === id);
+    if (!target || target.done) return;
+    const next = tasks.map((t) => (t.id === id ? { ...t, done: true } : t));
+    setTasks(next);
+    saveTasks(next);
+    void fetch("/api/tasks", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tasks: next }),
+    }).catch(() => undefined);
+  }
 
   function startNewEventDraft() {
     setEditingId(null);
@@ -253,6 +295,15 @@ export function DoomsdayView() {
     saveSpecialEvents(nextList);
   }
 
+  const activeNow = now ?? new Date();
+  const { today, timeline, general } = useMemo(
+    () => groupTasksForDay(tasks, activeNow),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, now],
+  );
+  const hasOpenTasks =
+    tasksHydrated && (today.length > 0 || timeline.length > 0 || general.length > 0);
+
   const selection = useMemo(
     () => pickActiveSpecialEvent(events, now ?? new Date(), previewId),
     [events, now, previewId],
@@ -298,10 +349,10 @@ export function DoomsdayView() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-black/35 to-black/85 md:bg-black/45"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/85 md:via-black/35"
       />
 
-      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col justify-between gap-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
         {/* Top Controls */}
         <header className="relative z-20 flex flex-wrap items-center justify-between gap-2">
           {!wallpaperOnly ? (
@@ -348,6 +399,16 @@ export function DoomsdayView() {
                   <Download className="size-3.5" />
                   Save Wallpaper
                 </a>
+
+                {process.env.NODE_ENV === "development" ? (
+                  <Link
+                    href="/lock-screen"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/55 px-3 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md transition-colors hover:border-white/45 hover:text-white"
+                  >
+                    <Lock className="size-3.5" />
+                    Test Lock Screen
+                  </Link>
+                ) : null}
               </>
             ) : null}
 
@@ -634,10 +695,141 @@ export function DoomsdayView() {
           </div>
         ) : null}
 
-        {/* Cinematic Borderless Floating Countdown */}
+        {/* TOP: Regular Daily Tasks in same B&W layout */}
+        {hasOpenTasks ? (
+          <section
+            aria-label="Regular tasks"
+            className="mx-auto w-full max-w-xl space-y-4 text-left"
+          >
+            {today.length > 0 ? (
+              <div className="rounded-2xl bg-zinc-950/90 p-4 text-white shadow-sm backdrop-blur-md sm:p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-zinc-300">
+                    Today · {today.length} due
+                  </span>
+                  <span className="text-[11px] text-zinc-400">Priority</span>
+                </div>
+                <ul className="mt-3 divide-y divide-white/10">
+                  {today.map((task) => {
+                    const overdue = isOverdue(task, activeNow);
+                    return (
+                      <li
+                        key={task.id}
+                        className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={task.done}
+                            aria-label={`Mark "${task.title}" as done`}
+                            onClick={() => markTaskDone(task.id)}
+                            className="grid size-5 shrink-0 place-items-center rounded-md border border-white/40 bg-transparent text-transparent transition-colors hover:border-white"
+                          >
+                            <Check className="size-3.5" strokeWidth={3} />
+                          </button>
+                          <span className="min-w-0 flex-1 break-words text-sm font-semibold text-white">
+                            {task.title}
+                          </span>
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            overdue
+                              ? "bg-red-600 text-white"
+                              : "border border-white/25 text-zinc-200"
+                          }`}
+                        >
+                          <Clock className="size-3" />
+                          {formatTime12(task.time)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {timeline.length > 0 ? (
+              <div className="space-y-2">
+                <h2 className="px-1 text-[11px] font-bold uppercase tracking-widest text-white/75 drop-shadow">
+                  Timeline
+                </h2>
+                <ul className="space-y-2">
+                  {timeline.map((task) => {
+                    const overdue = isOverdue(task, activeNow);
+                    return (
+                      <li
+                        key={task.id}
+                        className="flex items-start gap-3 rounded-2xl border border-zinc-200 bg-white/95 px-3.5 py-3 text-zinc-950 backdrop-blur-md sm:px-4"
+                      >
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={task.done}
+                          aria-label={`Mark "${task.title}" as done`}
+                          onClick={() => markTaskDone(task.id)}
+                          className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-zinc-300 bg-white text-transparent transition-colors hover:border-zinc-950"
+                        >
+                          <Check className="size-3.5" strokeWidth={3} />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-sm font-medium text-zinc-950">
+                            {task.title}
+                          </p>
+                          <span
+                            className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              overdue
+                                ? "border-red-600 bg-red-600 text-white"
+                                : "border-zinc-200 bg-zinc-100 text-zinc-700"
+                            }`}
+                          >
+                            <Clock className="size-3" />
+                            {formatTimelineLabel(task.date, task.time, activeNow)}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {general.length > 0 ? (
+              <div className="space-y-2">
+                <h2 className="px-1 text-[11px] font-bold uppercase tracking-widest text-white/75 drop-shadow">
+                  General
+                </h2>
+                <ul className="space-y-2">
+                  {general.map((task) => (
+                    <li
+                      key={task.id}
+                      className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white/95 px-3.5 py-3 text-zinc-950 backdrop-blur-md sm:px-4"
+                    >
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={task.done}
+                        aria-label={`Mark "${task.title}" as done`}
+                        onClick={() => markTaskDone(task.id)}
+                        className="grid size-5 shrink-0 place-items-center rounded-md border border-zinc-300 bg-white text-transparent transition-colors hover:border-zinc-950"
+                      >
+                        <Check className="size-3.5" strokeWidth={3} />
+                      </button>
+                      <span className="min-w-0 flex-1 break-words text-sm font-medium text-zinc-950">
+                        {task.title}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* BOTTOM: Cinematic Borderless Floating Countdown ALWAYS down */}
         <section
           aria-label="Special event live countdown"
-          className="flex w-full flex-col items-center pb-14 text-center md:my-auto md:pb-0"
+          className="mt-auto flex w-full flex-col items-center pb-8 text-center sm:pb-10"
         >
           <h1 className="text-base font-bold uppercase tracking-[0.26em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] sm:text-2xl sm:tracking-[0.3em]">
             {headline}

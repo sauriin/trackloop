@@ -72,8 +72,8 @@ export function DoomsdayArtwork({ size, imageDataUrl }: ArtworkProps) {
           left: 0,
           display: "flex",
           backgroundImage: isPhone
-            ? "linear-gradient(180deg, rgba(2,5,3,0) 0%, rgba(2,5,3,0) 48%, rgba(2,5,3,0.62) 70%, rgba(2,5,3,0.88) 100%)"
-            : "linear-gradient(90deg, rgba(2,5,3,0.72) 0%, rgba(2,5,3,0.58) 52%, rgba(2,5,3,0.35) 100%)",
+            ? "linear-gradient(180deg, rgba(2,5,3,0.42) 0%, rgba(2,5,3,0.28) 38%, rgba(2,5,3,0.12) 62%, rgba(2,5,3,0.82) 100%)"
+            : "linear-gradient(180deg, rgba(2,5,3,0.52) 0%, rgba(2,5,3,0.22) 55%, rgba(2,5,3,0.86) 100%)",
         }}
       />
     </div>

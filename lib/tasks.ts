@@ -138,7 +138,24 @@ export function saveTasks(tasks: Task[]) {
   }
 }
 
-export function nowInTimeZone(timeZone: string): Date {
+export function nowInTimeZone(timeZone: string, overrideAt?: string | null): Date {
+  if (overrideAt && process.env.NODE_ENV === "development") {
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(
+      overrideAt.trim(),
+    );
+    if (match) {
+      const [, y, m, d, hh, min] = match;
+      return new Date(
+        Number(y),
+        Number(m) - 1,
+        Number(d),
+        Number(hh ?? "0") % 24,
+        Number(min ?? "0"),
+        0,
+      );
+    }
+  }
+
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,

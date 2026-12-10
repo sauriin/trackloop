@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const width = size === "phone" ? 1080 : 1920;
   const height = size === "phone" ? 2400 : 1080;
 
-  const now = nowInTimeZone(tz);
+  const now = nowInTimeZone(tz, url.searchParams.get("at"));
   const tasks = await listServerTasks().catch(() => []);
   const { today, timeline, general } = groupTasksForDay(tasks, now);
 
