@@ -182,11 +182,7 @@ export function nowInTimeZone(timeZone: string, overrideAt?: string | null): Dat
   }
 }
 
-export const DOOMSDAY_TARGET_DATE = "2026-12-17";
-export const DOOMSDAY_TARGET_TIME = "06:50";
-
 const EVENT_STORAGE_KEY = "trackloop.special_events.v2";
-const LEGACY_EVENT_STORAGE_KEY = "trackloop.special_event.v1";
 
 export type SpecialEventConfig = {
   id: string;
@@ -195,15 +191,6 @@ export type SpecialEventConfig = {
   targetTime: string;
   imageDataUrl: string | null;
   updatedAt: string;
-};
-
-export const DEFAULT_SPECIAL_EVENT: SpecialEventConfig = {
-  id: "primary",
-  title: "DOOMSDAY IS COMING",
-  targetDate: DOOMSDAY_TARGET_DATE,
-  targetTime: DOOMSDAY_TARGET_TIME,
-  imageDataUrl: null,
-  updatedAt: "2026-12-09T00:00:00.000Z",
 };
 
 export type DoomsdayCountdown = {
@@ -322,10 +309,6 @@ export function getEventCountdown(
   };
 }
 
-export function getDoomsdayCountdown(now = new Date()): DoomsdayCountdown {
-  return getEventCountdown(DEFAULT_SPECIAL_EVENT, now);
-}
-
 export function eventTargetUtc(
   event: Pick<SpecialEventConfig, "targetDate" | "targetTime">,
 ): number {
@@ -358,11 +341,15 @@ export function pickActiveSpecialEvent(
   now = new Date(),
   previewId?: string | null,
 ): {
-  active: SpecialEventConfig;
+  active: SpecialEventConfig | null;
   nextUpcoming: SpecialEventConfig | null;
   upcomingIds: Set<string>;
 } {
-  const sorted = sortSpecialEvents(events.length > 0 ? events : [DEFAULT_SPECIAL_EVENT]);
+  if (events.length === 0) {
+    return { active: null, nextUpcoming: null, upcomingIds: new Set() };
+  }
+
+  const sorted = sortSpecialEvents(events);
   const currentUtc = Date.UTC(
     now.getFullYear(),
     now.getMonth(),
@@ -384,45 +371,43 @@ export function pickActiveSpecialEvent(
     return { active: previewMatch, nextUpcoming: afterPreview, upcomingIds };
   }
 
-  const active = upcoming[0] ?? sorted[sorted.length - 1];
+  const active = upcoming[0] ?? sorted[sorted.length - 1] ?? null;
   const nextUpcoming = upcoming.length > 1 ? upcoming[1] : null;
   return { active, nextUpcoming, upcomingIds };
 }
 
-function sanitizeStoredEvent(raw: Partial<SpecialEventConfig>, fallbackId: string): SpecialEventConfig {
+function sanitizeStoredEvent(raw: Partial<SpecialEventConfig>, fallbackId: string): SpecialEventConfig | null {
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const targetDate = typeof raw.targetDate === "string" ? raw.targetDate.trim() : "";
+  const targetTime = typeof raw.targetTime === "string" ? raw.targetTime.trim() : "";
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || !/^\d{2}:\d{2}$/.test(targetTime)) {
+    return null;
+  }
   return {
     id: typeof raw.id === "string" && raw.id.trim() ? raw.id : fallbackId,
-    title: typeof raw.title === "string" && raw.title.trim() ? raw.title : DEFAULT_SPECIAL_EVENT.title,
-    targetDate: typeof raw.targetDate === "string" && raw.targetDate ? raw.targetDate : DEFAULT_SPECIAL_EVENT.targetDate,
-    targetTime: typeof raw.targetTime === "string" && raw.targetTime ? raw.targetTime : DEFAULT_SPECIAL_EVENT.targetTime,
+    title,
+    targetDate,
+    targetTime,
     imageDataUrl: typeof raw.imageDataUrl === "string" && raw.imageDataUrl.startsWith("data:image/") ? raw.imageDataUrl : null,
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : DEFAULT_SPECIAL_EVENT.updatedAt,
+    updatedAt: typeof raw.updatedAt === "string" && raw.updatedAt ? raw.updatedAt : new Date().toISOString(),
   };
 }
 
 export function loadSpecialEvents(): SpecialEventConfig[] {
-  if (typeof window === "undefined") return [DEFAULT_SPECIAL_EVENT];
+  if (typeof window === "undefined") return [];
   try {
     const rawList = window.localStorage.getItem(EVENT_STORAGE_KEY);
-    if (rawList) {
-      const parsed: unknown = JSON.parse(rawList);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return sortSpecialEvents(
-          parsed.map((item, idx) =>
-            sanitizeStoredEvent((item ?? {}) as Partial<SpecialEventConfig>, `event_${idx}`),
-          ),
-        );
-      }
-    }
-
-    const legacy = window.localStorage.getItem(LEGACY_EVENT_STORAGE_KEY);
-    if (legacy) {
-      const parsed = JSON.parse(legacy) as Partial<SpecialEventConfig>;
-      return [sanitizeStoredEvent(parsed, "primary")];
-    }
-    return [DEFAULT_SPECIAL_EVENT];
+    if (!rawList) return [];
+    const parsed: unknown = JSON.parse(rawList);
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed
+      .map((item, idx) =>
+        sanitizeStoredEvent((item ?? {}) as Partial<SpecialEventConfig>, `event_${idx}`),
+      )
+      .filter((item): item is SpecialEventConfig => item !== null);
+    return sortSpecialEvents(valid);
   } catch {
-    return [DEFAULT_SPECIAL_EVENT];
+    return [];
   }
 }
 

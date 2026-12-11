@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   deleteServerSpecialEvent,
+  isEphemeralVercelStorage,
   listServerSpecialEvents,
   upsertServerSpecialEvent,
 } from "@/lib/task-store";
@@ -14,7 +15,7 @@ export async function GET() {
   try {
     const events = await listServerSpecialEvents();
     return NextResponse.json(
-      { events },
+      { events, ephemeralStorage: isEphemeralVercelStorage() },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
@@ -87,7 +88,7 @@ export async function PUT(request: Request) {
     await upsertServerSpecialEvent(saved);
     const events = await listServerSpecialEvents();
     return NextResponse.json(
-      { ok: true, event: saved, events },
+      { ok: true, event: saved, events, ephemeralStorage: isEphemeralVercelStorage() },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
@@ -117,7 +118,7 @@ export async function DELETE(request: Request) {
     await deleteServerSpecialEvent(id);
     const events = await listServerSpecialEvents();
     return NextResponse.json(
-      { ok: true, events },
+      { ok: true, events, ephemeralStorage: isEphemeralVercelStorage() },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {

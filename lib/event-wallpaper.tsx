@@ -3,7 +3,6 @@ import { ImageResponse } from "next/og";
 import { DoomsdayArtwork } from "@/lib/doomsday-artwork";
 import { listServerSpecialEvents, listServerTasks } from "@/lib/task-store";
 import {
-  DEFAULT_SPECIAL_EVENT,
   formatTime12,
   formatTimelineLabel,
   getEventCountdown,
@@ -35,12 +34,12 @@ export async function renderSpecialEventWallpaper(request: Request) {
 
   const now = nowInTimeZone(tz, url.searchParams.get("at"));
   const [events, tasks] = await Promise.all([
-    listServerSpecialEvents().catch(() => [DEFAULT_SPECIAL_EVENT]),
+    listServerSpecialEvents().catch(() => []),
     showTasks ? listServerTasks().catch(() => []) : Promise.resolve([]),
   ]);
 
   const { active: event } = pickActiveSpecialEvent(events, now, previewId);
-  const countdown = getEventCountdown(event, now);
+  const countdown = event ? getEventCountdown(event, now) : null;
   const { today, timeline, general } = groupTasksForDay(tasks, now);
 
   const visibleToday = today.slice(0, 4);
@@ -74,13 +73,15 @@ export async function renderSpecialEventWallpaper(request: Request) {
   const bodySize = 28;
   const metaSize = 21;
 
-  const units = [
-    { label: "MONTHS", value: countdown.months },
-    { label: "DAYS", value: countdown.days },
-    { label: "HOURS", value: countdown.hours },
-    { label: "MINUTES", value: countdown.minutes },
-    { label: "SECONDS", value: countdown.seconds },
-  ];
+  const units = countdown
+    ? [
+        { label: "MONTHS", value: countdown.months },
+        { label: "DAYS", value: countdown.days },
+        { label: "HOURS", value: countdown.hours },
+        { label: "MINUTES", value: countdown.minutes },
+        { label: "SECONDS", value: countdown.seconds },
+      ]
+    : [];
 
   return new ImageResponse(
     (
@@ -92,7 +93,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#020503",
+          backgroundColor: "#09090b",
           color: "#ffffff",
           paddingLeft: padX,
           paddingRight: padX,
@@ -101,7 +102,7 @@ export async function renderSpecialEventWallpaper(request: Request) {
           fontFamily: "sans-serif",
         }}
       >
-        <DoomsdayArtwork imageDataUrl={event.imageDataUrl} />
+        <DoomsdayArtwork imageDataUrl={event?.imageDataUrl ?? null} />
 
         {/* TOP: Regular Daily Tasks in same B&W layout */}
         {hasTasks ? (
@@ -306,89 +307,93 @@ export async function renderSpecialEventWallpaper(request: Request) {
           <div style={{ display: "flex" }} />
         )}
 
-        {/* BOTTOM: Countdown pinned in lower third, raised clear of bottom shortcuts */}
-        <div
-          style={{
-            position: "relative",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            width: "100%",
-            marginTop: "auto",
-          }}
-        >
-          <span
-            style={{
-              fontSize: 32,
-              fontWeight: 700,
-              letterSpacing: 8,
-              color: "#ffffff",
-              marginBottom: 24,
-              textAlign: "center",
-            }}
-          >
-            {countdown.title}
-          </span>
-
+        {/* BOTTOM: Countdown pinned in lower third when a Special Event exists */}
+        {countdown ? (
           <div
             style={{
+              position: "relative",
               display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "center",
-              gap: 16,
+              flexDirection: "column",
+              alignItems: "center",
+              width: "100%",
+              marginTop: "auto",
             }}
           >
-            {units.map((unit, idx) => (
-              <React.Fragment key={unit.label}>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 58,
-                      fontWeight: 400,
-                      letterSpacing: 4,
-                      color: "#ffffff",
-                      lineHeight: 1,
-                    }}
-                  >
-                    {spacedTwoDigits(unit.value)}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 700,
-                      letterSpacing: 3,
-                      color: "rgba(255, 255, 255, 0.85)",
-                      marginTop: 12,
-                    }}
-                  >
-                    {unit.label}
-                  </span>
-                </div>
+            <span
+              style={{
+                fontSize: 32,
+                fontWeight: 700,
+                letterSpacing: 8,
+                color: "#ffffff",
+                marginBottom: 24,
+                textAlign: "center",
+              }}
+            >
+              {countdown.title}
+            </span>
 
-                {idx < units.length - 1 ? (
-                  <span
-                    aria-hidden="true"
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "center",
+                gap: 16,
+              }}
+            >
+              {units.map((unit, idx) => (
+                <React.Fragment key={unit.label}>
+                  <div
                     style={{
-                      fontSize: 50,
-                      fontWeight: 400,
-                      color: "rgba(255, 255, 255, 0.9)",
-                      lineHeight: 0.95,
-                      paddingTop: 2,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
                     }}
                   >
-                    :
-                  </span>
-                ) : null}
-              </React.Fragment>
-            ))}
+                    <span
+                      style={{
+                        fontSize: 58,
+                        fontWeight: 400,
+                        letterSpacing: 4,
+                        color: "#ffffff",
+                        lineHeight: 1,
+                      }}
+                    >
+                      {spacedTwoDigits(unit.value)}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 700,
+                        letterSpacing: 3,
+                        color: "rgba(255, 255, 255, 0.85)",
+                        marginTop: 12,
+                      }}
+                    >
+                      {unit.label}
+                    </span>
+                  </div>
+
+                  {idx < units.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        fontSize: 50,
+                        fontWeight: 400,
+                        color: "rgba(255, 255, 255, 0.9)",
+                        lineHeight: 0.95,
+                        paddingTop: 2,
+                      }}
+                    >
+                      :
+                    </span>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div style={{ display: "flex" }} />
+        )}
       </div>
     ),
     {

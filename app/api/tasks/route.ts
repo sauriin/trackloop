@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listServerTasks, replaceServerTasks } from "@/lib/task-store";
+import { isEphemeralVercelStorage, listServerTasks, replaceServerTasks } from "@/lib/task-store";
 import type { Task } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export async function GET() {
   try {
     const tasks = await listServerTasks();
     return NextResponse.json(
-      { tasks },
+      { tasks, ephemeralStorage: isEphemeralVercelStorage() },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
@@ -79,7 +79,7 @@ export async function PUT(request: Request) {
     await replaceServerTasks(sanitized);
     const notified = await notifyAutomateCloud(sanitized.length);
     return NextResponse.json(
-      { ok: true, count: sanitized.length, notified },
+      { ok: true, count: sanitized.length, notified, ephemeralStorage: isEphemeralVercelStorage() },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {

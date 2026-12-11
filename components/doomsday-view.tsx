@@ -21,7 +21,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  DEFAULT_SPECIAL_EVENT,
   formatEventSubline,
   formatTime12,
   formatTimelineLabel,
@@ -79,7 +78,7 @@ function formatTwoDigits(value: number): string {
 }
 
 export function DoomsdayView() {
-  const [events, setEvents] = useState<SpecialEventConfig[]>([DEFAULT_SPECIAL_EVENT]);
+  const [events, setEvents] = useState<SpecialEventConfig[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tasksHydrated, setTasksHydrated] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
@@ -94,7 +93,9 @@ export function DoomsdayView() {
   const [draftTime, setDraftTime] = useState("00:00");
   const [draftImage, setDraftImage] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [storageWarning, setStorageWarning] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -113,8 +114,16 @@ export function DoomsdayView() {
         ]);
 
         if (active && eventRes.ok) {
-          const payload = (await eventRes.json()) as { events?: SpecialEventConfig[] };
-          if (Array.isArray(payload.events) && payload.events.length > 0) {
+          const payload = (await eventRes.json()) as {
+            events?: SpecialEventConfig[];
+            ephemeralStorage?: boolean;
+          };
+          if (payload.ephemeralStorage) {
+            setStorageWarning(
+              "Vercel temporary storage detected (DATABASE_URL not set) — events and tasks will reset until Postgres is connected.",
+            );
+          }
+          if (Array.isArray(payload.events)) {
             const sorted = sortSpecialEvents(payload.events);
             setEvents(sorted);
             saveSpecialEvents(sorted);
@@ -123,7 +132,7 @@ export function DoomsdayView() {
 
         if (active && taskRes.ok) {
           const taskPayload = (await taskRes.json()) as { tasks?: Task[] };
-          if (Array.isArray(taskPayload.tasks) && taskPayload.tasks.length > 0) {
+          if (Array.isArray(taskPayload.tasks)) {
             setTasks(taskPayload.tasks);
             saveTasks(taskPayload.tasks);
           }
@@ -241,9 +250,17 @@ export function DoomsdayView() {
         setError(errPayload?.error || "Could not save special event.");
         return;
       }
-      const payload = (await res.json()) as { events?: SpecialEventConfig[] };
+      const payload = (await res.json()) as {
+        events?: SpecialEventConfig[];
+        ephemeralStorage?: boolean;
+      };
+      if (payload.ephemeralStorage) {
+        setStorageWarning(
+          "Vercel temporary storage detected (DATABASE_URL not set) — events and tasks will reset until Postgres is connected.",
+        );
+      }
       const nextList = sortSpecialEvents(
-        Array.isArray(payload.events) && payload.events.length > 0
+        Array.isArray(payload.events)
           ? payload.events
           : [...events.filter((item) => item.id !== id), nextEvent],
       );
@@ -264,10 +281,12 @@ export function DoomsdayView() {
   }
 
   async function handleDelete(id: string) {
-    if (saving) return;
+    if (saving || deletingId) return;
     if (previewId === id) setPreviewId(null);
     if (editingId === id) startNewEventDraft();
 
+    setDeletingId(id);
+    setError("");
     try {
       const res = await fetch(`/api/event?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -275,24 +294,20 @@ export function DoomsdayView() {
       if (res.ok) {
         const payload = (await res.json()) as { events?: SpecialEventConfig[] };
         const nextList = sortSpecialEvents(
-          Array.isArray(payload.events) && payload.events.length > 0
-            ? payload.events
-            : [DEFAULT_SPECIAL_EVENT],
+          Array.isArray(payload.events) ? payload.events : [],
         );
         setEvents(nextList);
         saveSpecialEvents(nextList);
         return;
       }
+      setError("Could not delete special event on server.");
     } catch {
-      // Fallback to local removal if offline.
+      const nextList = sortSpecialEvents(events.filter((ev) => ev.id !== id));
+      setEvents(nextList);
+      saveSpecialEvents(nextList);
+    } finally {
+      setDeletingId(null);
     }
-
-    const remaining = events.filter((ev) => ev.id !== id);
-    const nextList = sortSpecialEvents(
-      remaining.length > 0 ? remaining : [DEFAULT_SPECIAL_EVENT],
-    );
-    setEvents(nextList);
-    saveSpecialEvents(nextList);
   }
 
   const activeNow = now ?? new Date();
@@ -314,10 +329,9 @@ export function DoomsdayView() {
     [events, now],
   );
 
-  const activeImageSrc = editorOpen && draftImage
-    ? draftImage
-    : activeEvent.imageDataUrl || "/doomsday-bg.jpg";
-  const countdown = now ? getEventCountdown(activeEvent, now) : null;
+  const activeImageSrc =
+    editorOpen && draftImage ? draftImage : activeEvent?.imageDataUrl || null;
+  const countdown = activeEvent && now ? getEventCountdown(activeEvent, now) : null;
   const units = countdown
     ? [
         { label: "MONTHS", value: countdown.months },
@@ -326,27 +340,23 @@ export function DoomsdayView() {
         { label: "MINUTES", value: countdown.minutes },
         { label: "SECONDS", value: countdown.seconds },
       ]
-    : [
-        { label: "MONTHS", value: 0 },
-        { label: "DAYS", value: 0 },
-        { label: "HOURS", value: 0 },
-        { label: "MINUTES", value: 0 },
-        { label: "SECONDS", value: 0 },
-      ];
+    : [];
 
-  const headline = (countdown?.title || activeEvent.title || "SPECIAL EVENT").toUpperCase();
+  const headline = (countdown?.title || activeEvent?.title || "").toUpperCase();
   const wallpaperHref = previewId
-    ? `/api/event/wallpaper?size=phone&tz=Asia/Kolkata&id=${encodeURIComponent(previewId)}&v=${encodeURIComponent(activeEvent.updatedAt)}`
-    : `/api/event/wallpaper?size=phone&tz=Asia/Kolkata&v=${encodeURIComponent(activeEvent.updatedAt)}`;
+    ? `/api/event/wallpaper?size=phone&tz=Asia/Kolkata&id=${encodeURIComponent(previewId)}&v=${encodeURIComponent(activeEvent?.updatedAt ?? "0")}`
+    : `/api/event/wallpaper?size=phone&tz=Asia/Kolkata&v=${encodeURIComponent(activeEvent?.updatedAt ?? "0")}`;
 
   return (
-    <main className="relative min-h-dvh w-full overflow-hidden bg-[#020503] text-white select-none">
+    <main className="relative min-h-dvh w-full overflow-hidden bg-[#09090b] text-white select-none">
       {/* Custom Uploaded Wallpaper for Active (or Previewed) Special Event */}
-      <img
-        src={activeImageSrc}
-        alt={activeEvent.title || "Special Event Wallpaper"}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
-      />
+      {activeImageSrc ? (
+        <img
+          src={activeImageSrc}
+          alt={activeEvent?.title || "Special Event Wallpaper"}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
+        />
+      ) : null}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/25 to-black/85"
@@ -428,6 +438,16 @@ export function DoomsdayView() {
           </div>
         </header>
 
+        {/* Storage warning banner if deployed without Postgres */}
+        {storageWarning && !wallpaperOnly ? (
+          <p
+            role="alert"
+            className="rounded-2xl border border-red-400/50 bg-red-950/85 px-3.5 py-2.5 text-xs font-medium text-red-200 backdrop-blur-md"
+          >
+            {storageWarning}
+          </p>
+        ) : null}
+
         {/* Events Queue + Upload Drawer */}
         {editorOpen && !wallpaperOnly ? (
           <div
@@ -454,82 +474,99 @@ export function DoomsdayView() {
             </div>
 
             {/* Queued Events List */}
-            <ul className="space-y-2">
-              {events.map((ev) => {
-                const isLive = ev.id === liveEvent.id;
-                const isUpcoming = selection.upcomingIds.has(ev.id);
-                const isPreviewing = previewId === ev.id;
-                return (
-                  <li
-                    key={ev.id}
-                    className={`flex items-center gap-3 rounded-2xl border p-2.5 ${
-                      isLive || isPreviewing
-                        ? "border-white/45 bg-white/10"
-                        : "border-white/15 bg-white/5"
-                    }`}
-                  >
-                    <img
-                      src={ev.imageDataUrl || "/doomsday-bg.jpg"}
-                      alt={ev.title}
-                      className="h-12 w-9 shrink-0 rounded-lg border border-white/15 object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p className="truncate text-xs font-semibold text-white">
-                          {ev.title}
+            {events.length > 0 ? (
+              <ul className="space-y-2">
+                {events.map((ev) => {
+                  const isLive = liveEvent?.id === ev.id;
+                  const isUpcoming = selection.upcomingIds.has(ev.id);
+                  const isPreviewing = previewId === ev.id;
+                  return (
+                    <li
+                      key={ev.id}
+                      className={`flex items-center gap-3 rounded-2xl border p-2.5 ${
+                        isLive || isPreviewing
+                          ? "border-white/45 bg-white/10"
+                          : "border-white/15 bg-white/5"
+                      }`}
+                    >
+                      {ev.imageDataUrl ? (
+                        <img
+                          src={ev.imageDataUrl}
+                          alt={ev.title}
+                          className="h-12 w-9 shrink-0 rounded-lg border border-white/15 object-cover"
+                        />
+                      ) : (
+                        <div className="grid h-12 w-9 shrink-0 place-items-center rounded-lg border border-white/15 bg-zinc-900 text-zinc-500">
+                          <ImagePlus className="size-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-xs font-semibold text-white">
+                            {ev.title}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                              isLive
+                                ? "bg-white text-zinc-950"
+                                : isUpcoming
+                                  ? "border border-white/25 text-zinc-200"
+                                  : "border border-zinc-600 text-zinc-400"
+                            }`}
+                          >
+                            {isLive ? "Active" : isUpcoming ? "Queued" : "Ended"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-zinc-400">
+                          {formatEventSubline(ev)}
                         </p>
-                        <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                            isLive
-                              ? "bg-white text-zinc-950"
-                              : isUpcoming
-                                ? "border border-white/25 text-zinc-200"
-                                : "border border-zinc-600 text-zinc-400"
-                          }`}
-                        >
-                          {isLive ? "Active" : isUpcoming ? "Queued" : "Ended"}
-                        </span>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-zinc-400">
-                        {formatEventSubline(ev)}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewId((cur) => (cur === ev.id ? null : ev.id));
-                          setEditorOpen(false);
-                        }}
-                        aria-label={`Preview "${ev.title}"`}
-                        title="Preview wallpaper"
-                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEditEvent(ev)}
-                        aria-label={`Edit "${ev.title}"`}
-                        title="Edit event"
-                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(ev.id)}
-                        aria-label={`Delete "${ev.title}"`}
-                        title="Delete event"
-                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-red-400"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewId((cur) => (cur === ev.id ? null : ev.id));
+                            setEditorOpen(false);
+                          }}
+                          aria-label={`Preview "${ev.title}"`}
+                          title="Preview wallpaper"
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                        >
+                          <Eye className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEditEvent(ev)}
+                          aria-label={`Edit "${ev.title}"`}
+                          title="Edit event"
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === ev.id}
+                          onClick={() => void handleDelete(ev.id)}
+                          aria-label={`Delete "${ev.title}"`}
+                          title="Delete event"
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-red-400 disabled:opacity-50"
+                        >
+                          {deletingId === ev.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="size-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-white/15 bg-white/5 px-3 py-4 text-center text-xs text-zinc-400">
+                No special events yet. Add one below.
+              </p>
+            )}
 
             {/* Add / Edit Form */}
             <form
@@ -555,11 +592,17 @@ export function DoomsdayView() {
 
               {/* Image Upload Box */}
               <div className="flex items-center gap-3 rounded-2xl border border-dashed border-white/25 bg-white/5 p-3">
-                <img
-                  src={draftImage || "/doomsday-bg.jpg"}
-                  alt="Draft wallpaper preview"
-                  className="h-14 w-10 shrink-0 rounded-lg border border-white/15 object-cover"
-                />
+                {draftImage ? (
+                  <img
+                    src={draftImage}
+                    alt="Draft wallpaper preview"
+                    className="h-14 w-10 shrink-0 rounded-lg border border-white/15 object-cover"
+                  />
+                ) : (
+                  <div className="grid h-14 w-10 shrink-0 place-items-center rounded-lg border border-white/15 bg-zinc-900 text-zinc-500">
+                    <ImagePlus className="size-4" />
+                  </div>
+                )}
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <input
                     ref={fileInputRef}
@@ -585,7 +628,7 @@ export function DoomsdayView() {
                         className="inline-flex items-center gap-1 rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:border-white/40 hover:text-white"
                       >
                         <RotateCcw className="size-3" />
-                        Use default
+                        Remove image
                       </button>
                     ) : null}
                   </div>
@@ -826,46 +869,68 @@ export function DoomsdayView() {
           </section>
         ) : null}
 
-        {/* BOTTOM: Cinematic Borderless Floating Countdown raised clear of bottom bar */}
-        <section
-          aria-label="Special event live countdown"
-          className="mt-auto flex w-full flex-col items-center pb-20 text-center sm:pb-24"
-        >
-          <h1 className="text-base font-bold uppercase tracking-[0.26em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] sm:text-2xl sm:tracking-[0.3em]">
-            {headline}
-          </h1>
+        {/* BOTTOM: Cinematic Borderless Floating Countdown OR empty prompt */}
+        {activeEvent ? (
+          <section
+            aria-label="Special event live countdown"
+            className="mt-auto flex w-full flex-col items-center pb-20 text-center sm:pb-24"
+          >
+            <h1 className="text-base font-bold uppercase tracking-[0.26em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] sm:text-2xl sm:tracking-[0.3em]">
+              {headline}
+            </h1>
 
-          <div className="mt-4 flex items-start justify-center gap-2 sm:mt-5 sm:gap-5">
-            {units.map((unit, idx) => (
-              <React.Fragment key={unit.label}>
-                <div className="flex flex-col items-center">
-                  <span className="whitespace-nowrap text-2xl font-normal tracking-[0.12em] tabular-nums text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.95)] sm:text-5xl md:text-6xl">
-                    {now ? formatTwoDigits(unit.value) : "- -"}
-                  </span>
-                  <span className="mt-2 text-[8px] font-semibold uppercase tracking-[0.22em] text-white/85 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:mt-3 sm:text-[11px] sm:tracking-[0.28em]">
-                    {unit.label}
-                  </span>
-                </div>
+            <div className="mt-4 flex items-start justify-center gap-2 sm:mt-5 sm:gap-5">
+              {units.map((unit, idx) => (
+                <React.Fragment key={unit.label}>
+                  <div className="flex flex-col items-center">
+                    <span className="whitespace-nowrap text-2xl font-normal tracking-[0.12em] tabular-nums text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.95)] sm:text-5xl md:text-6xl">
+                      {now ? formatTwoDigits(unit.value) : "- -"}
+                    </span>
+                    <span className="mt-2 text-[8px] font-semibold uppercase tracking-[0.22em] text-white/85 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:mt-3 sm:text-[11px] sm:tracking-[0.28em]">
+                      {unit.label}
+                    </span>
+                  </div>
 
-                {idx < units.length - 1 ? (
-                  <span
-                    aria-hidden="true"
-                    className="pt-0.5 text-xl font-light text-white/90 drop-shadow-[0_4px_20px_rgba(0,0,0,0.95)] sm:text-4xl md:text-5xl"
-                  >
-                    :
-                  </span>
-                ) : null}
-              </React.Fragment>
-            ))}
-          </div>
+                  {idx < units.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      className="pt-0.5 text-xl font-light text-white/90 drop-shadow-[0_4px_20px_rgba(0,0,0,0.95)] sm:text-4xl md:text-5xl"
+                    >
+                      :
+                    </span>
+                  ) : null}
+                </React.Fragment>
+              ))}
+            </div>
 
-          {!wallpaperOnly && selection.nextUpcoming ? (
-            <p className="mt-5 text-[10px] font-medium uppercase tracking-[0.2em] text-white/60 drop-shadow">
-              Next: {selection.nextUpcoming.title} ·{" "}
-              {formatEventSubline(selection.nextUpcoming)}
-            </p>
-          ) : null}
-        </section>
+            {!wallpaperOnly && selection.nextUpcoming ? (
+              <p className="mt-5 text-[10px] font-medium uppercase tracking-[0.2em] text-white/60 drop-shadow">
+                Next: {selection.nextUpcoming.title} ·{" "}
+                {formatEventSubline(selection.nextUpcoming)}
+              </p>
+            ) : null}
+          </section>
+        ) : !wallpaperOnly && !editorOpen && tasksHydrated ? (
+          <section
+            aria-label="No special event configured"
+            className="mt-auto flex w-full flex-col items-center pb-20 text-center"
+          >
+            <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-black/65 p-5 backdrop-blur-md">
+              <p className="text-sm font-semibold text-white">No special event yet</p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Add your own event image, title, date, and countdown time.
+              </p>
+              <button
+                type="button"
+                onClick={openPanel}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:opacity-90"
+              >
+                <Plus className="size-3.5" />
+                Add Special Event
+              </button>
+            </div>
+          </section>
+        ) : null}
       </div>
     </main>
   );

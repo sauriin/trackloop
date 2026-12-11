@@ -212,9 +212,18 @@ export function TaskTracker() {
       try {
         const res = await fetch("/api/tasks", { cache: "no-store" });
         if (!res.ok) return;
-        const payload = (await res.json()) as { tasks?: Task[] };
+        const payload = (await res.json()) as {
+          tasks?: Task[];
+          ephemeralStorage?: boolean;
+        };
         const serverTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
         if (!active) return;
+
+        if (payload.ephemeralStorage) {
+          setSyncWarning(
+            "Vercel temporary storage detected (DATABASE_URL not set) — tasks and events will reset until Postgres is connected.",
+          );
+        }
 
         if (serverTasks.length > 0) {
           setTasks(serverTasks);
@@ -264,7 +273,14 @@ export function TaskTracker() {
         setSyncWarning("Could not sync with server — changes saved locally only.");
         return;
       }
-      setSyncWarning("");
+      const payload = (await res.json().catch(() => null)) as {
+        ephemeralStorage?: boolean;
+      } | null;
+      setSyncWarning(
+        payload?.ephemeralStorage
+          ? "Vercel temporary storage detected (DATABASE_URL not set) — tasks and events will reset until Postgres is connected."
+          : "",
+      );
       setWpVersion((v) => v + 1);
     } catch {
       setSyncWarning("Offline — changes saved locally only.");

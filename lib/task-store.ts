@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { neon } from "@neondatabase/serverless";
 import {
-  DEFAULT_SPECIAL_EVENT,
   sortSpecialEvents,
   type SpecialEventConfig,
   type Task,
@@ -52,6 +51,11 @@ function rowToTask(row: TaskRow): Task {
 
 function getPostgresUrl() {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
+}
+
+/** True when deployed on Vercel without a Postgres connection string, falling back to ephemeral /tmp SQLite. */
+export function isEphemeralVercelStorage(): boolean {
+  return Boolean(process.env.VERCEL && !getPostgresUrl());
 }
 
 async function getSqliteDb() {
@@ -182,7 +186,7 @@ export async function listServerSpecialEvents(): Promise<SpecialEventConfig[]> {
       FROM special_events
       ORDER BY target_date ASC, target_time ASC
     `) as SpecialEventRow[];
-    return rows.length > 0 ? sortSpecialEvents(rows.map(rowToEvent)) : [DEFAULT_SPECIAL_EVENT];
+    return sortSpecialEvents(rows.map(rowToEvent));
   }
 
   const sqlite = await getSqliteDb();
@@ -191,7 +195,7 @@ export async function listServerSpecialEvents(): Promise<SpecialEventConfig[]> {
       "SELECT id, title, target_date, target_time, image_data_url, updated_at FROM special_events ORDER BY target_date ASC, target_time ASC",
     )
     .all() as SpecialEventRow[];
-  return rows.length > 0 ? sortSpecialEvents(rows.map(rowToEvent)) : [DEFAULT_SPECIAL_EVENT];
+  return sortSpecialEvents(rows.map(rowToEvent));
 }
 
 export async function upsertServerSpecialEvent(event: SpecialEventConfig): Promise<void> {
