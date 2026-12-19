@@ -303,6 +303,39 @@ export async function renderSpecialEventWallpaper(request: Request) {
               </div>
             ) : null}
           </div>
+        ) : !countdown ? (
+          <div
+            style={{
+              position: "relative",
+              display: "flex",
+              flexDirection: "column",
+              width: "100%",
+              backgroundColor: isWhite
+                ? "rgba(255, 255, 255, 0.90)"
+                : "rgba(9, 9, 11, 0.68)",
+              color: fg,
+              borderRadius: 30,
+              padding: "34px 36px",
+            }}
+          >
+            <div
+              style={{
+                fontSize: metaSize,
+                fontWeight: 600,
+                letterSpacing: 3,
+                color: muted,
+                marginBottom: 8,
+              }}
+            >
+              {dateText}
+            </div>
+            <div style={{ fontSize: titleSize, fontWeight: 700, letterSpacing: -1 }}>
+              Tasks
+            </div>
+            <div style={{ fontSize: bodySize, color: muted, marginTop: 18 }}>
+              All clear for today.
+            </div>
+          </div>
         ) : (
           <div style={{ display: "flex" }} />
         )}

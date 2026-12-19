@@ -371,7 +371,7 @@ export function pickActiveSpecialEvent(
     return { active: previewMatch, nextUpcoming: afterPreview, upcomingIds };
   }
 
-  const active = upcoming[0] ?? sorted[sorted.length - 1] ?? null;
+  const active = upcoming[0] ?? null;
   const nextUpcoming = upcoming.length > 1 ? upcoming[1] : null;
   return { active, nextUpcoming, upcomingIds };
 }

@@ -912,13 +912,17 @@ export function DoomsdayView() {
           </section>
         ) : !wallpaperOnly && !editorOpen && tasksHydrated ? (
           <section
-            aria-label="No special event configured"
+            aria-label="No active special event"
             className="mt-auto flex w-full flex-col items-center pb-20 text-center"
           >
             <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-black/65 p-5 backdrop-blur-md">
-              <p className="text-sm font-semibold text-white">No special event yet</p>
+              <p className="text-sm font-semibold text-white">
+                {events.length > 0 ? "Special event ended" : "No special event yet"}
+              </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Add your own event image, title, date, and countdown time.
+                {events.length > 0
+                  ? "No upcoming event is queued — add a new one or update an existing event."
+                  : "Add your own event image, title, date, and countdown time."}
               </p>
               <button
                 type="button"
@@ -926,7 +930,7 @@ export function DoomsdayView() {
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:opacity-90"
               >
                 <Plus className="size-3.5" />
-                Add Special Event
+                {events.length > 0 ? "Manage Events" : "Add Special Event"}
               </button>
             </div>
           </section>
