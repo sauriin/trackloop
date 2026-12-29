@@ -1,7 +1,10 @@
 import React from "react";
 import { ImageResponse } from "next/og";
 import { DoomsdayArtwork } from "@/lib/doomsday-artwork";
-import { listServerSpecialEvents, listServerTasks } from "@/lib/task-store";
+import {
+  listServerSpecialEvents,
+  listServerTasks,
+} from "@/lib/task-store";
 import {
   formatTime12,
   formatTimelineLabel,

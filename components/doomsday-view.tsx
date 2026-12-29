@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   ImagePlus,
+  Landmark,
   Loader2,
   Lock,
   Maximize2,
@@ -378,6 +379,14 @@ export function DoomsdayView() {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {!wallpaperOnly ? (
               <>
+                <Link
+                  href="/invest"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/55 px-3 py-1.5 text-xs font-medium text-white/90 backdrop-blur-md transition-colors hover:border-white/45 hover:text-white"
+                >
+                  <Landmark className="size-3.5" />
+                  Invest
+                </Link>
+
                 {previewId ? (
                   <button
                     type="button"

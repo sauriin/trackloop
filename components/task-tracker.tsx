@@ -7,6 +7,7 @@ import {
   Check,
   Clock,
   Copy,
+  Landmark,
   Loader2,
   Lock,
   Maximize2,
@@ -18,6 +19,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  buildSipNotificationSummary,
+  type Investment,
+  type InvestmentLog,
+} from "@/lib/invest";
 import {
   defaultTimeValue,
   formatTime12,
@@ -169,6 +175,8 @@ function TaskFields({
 
 export function TaskTracker() {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [investments, setInvestments] = useState<Investment[]>([]);
+  const [investmentLogs, setInvestmentLogs] = useState<InvestmentLog[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
 
@@ -210,9 +218,25 @@ export function TaskTracker() {
 
     async function syncFromServer() {
       try {
-        const res = await fetch("/api/tasks", { cache: "no-store" });
-        if (!res.ok) return;
-        const payload = (await res.json()) as {
+        const [taskRes, investRes] = await Promise.all([
+          fetch("/api/tasks", { cache: "no-store" }),
+          fetch("/api/invest", { cache: "no-store" }),
+        ]);
+
+        if (active && investRes.ok) {
+          const invPayload = (await investRes.json()) as {
+            investments?: Investment[];
+            logs?: InvestmentLog[];
+          };
+          if (Array.isArray(invPayload.investments)) {
+            const logsArr = Array.isArray(invPayload.logs) ? invPayload.logs : [];
+            setInvestments(invPayload.investments);
+            setInvestmentLogs(logsArr);
+          }
+        }
+
+        if (!taskRes.ok) return;
+        const payload = (await taskRes.json()) as {
           tasks?: Task[];
           ephemeralStorage?: boolean;
         };
@@ -488,6 +512,11 @@ export function TaskTracker() {
   }
 
   const activeNow = now ?? new Date();
+  const sipSummary = useMemo(
+    () => buildSipNotificationSummary(investments, activeNow, investmentLogs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [investments, investmentLogs, now],
+  );
   const { today, timeline, general, done } = useMemo(
     () => groupTasksForDay(tasks, activeNow),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -540,6 +569,14 @@ export function TaskTracker() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <Link
+            href="/invest"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
+          >
+            <Landmark className="size-3.5" />
+            Invest
+          </Link>
+
           <Link
             href="/event"
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
@@ -598,6 +635,16 @@ export function TaskTracker() {
         >
           {syncWarning}
         </p>
+      ) : null}
+
+      {hydrated && !wallpaperOnly && sipSummary.hasDue ? (
+        <Link
+          href="/invest"
+          className="flex items-center justify-between gap-2 rounded-xl border border-zinc-950 bg-zinc-950 px-3.5 py-2.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+        >
+          <span className="truncate">{sipSummary.title}</span>
+          <span className="shrink-0 text-zinc-300">View →</span>
+        </Link>
       ) : null}
 
       {/* Live Wallpaper URL & Preview */}
