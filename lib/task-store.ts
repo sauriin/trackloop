@@ -11,6 +11,16 @@ import {
   type Investment,
   type InvestmentLog,
 } from "@/lib/invest";
+import {
+  EXPENSE_CATEGORIES,
+  normalizeAccountDigits,
+  type Expense,
+  type ExpenseCategory,
+  type ExpenseDraft,
+  type ExpenseKind,
+  type ExpenseSettings,
+  type ExpenseSource,
+} from "@/lib/expenses";
 
 type TaskRow = {
   id: string;
@@ -55,6 +65,46 @@ type InvestmentLogRow = {
   note: string | null;
   paid_at: string;
 };
+
+type ExpenseRow = {
+  id: string;
+  amount: number;
+  merchant: string;
+  category: string;
+  date: string;
+  source: string;
+  kind: string;
+  note: string | null;
+  ref_id: string | null;
+  created_at: string;
+};
+
+function rowToExpense(row: ExpenseRow): Expense {
+  const category = EXPENSE_CATEGORIES.includes(row.category as ExpenseCategory)
+    ? (row.category as ExpenseCategory)
+    : "Other";
+  const source: ExpenseSource =
+    row.source === "hdfc" ||
+    row.source === "gpay" ||
+    row.source === "import" ||
+    row.source === "manual"
+      ? row.source
+      : "manual";
+  const kind: ExpenseKind = row.kind === "credit" ? "credit" : "debit";
+
+  return {
+    id: row.id,
+    amount: Math.round(Number(row.amount) * 100) / 100 || 0,
+    merchant: row.merchant,
+    category,
+    date: row.date,
+    source,
+    kind,
+    note: row.note ?? null,
+    refId: row.ref_id ?? null,
+    createdAt: row.created_at,
+  };
+}
 
 function parseSkippedMonths(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -181,6 +231,23 @@ async function getSqliteDb() {
       note TEXT,
       paid_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY,
+      amount REAL NOT NULL,
+      merchant TEXT NOT NULL,
+      category TEXT NOT NULL,
+      date TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'manual',
+      kind TEXT NOT NULL DEFAULT 'debit',
+      note TEXT,
+      ref_id TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS expense_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
   const cols = sqlite
     .prepare("PRAGMA table_info(investments)")
@@ -260,6 +327,27 @@ async function ensurePgTable(sql: ReturnType<typeof neon<false, false>>) {
       amount INTEGER NOT NULL DEFAULT 0,
       note TEXT,
       paid_at TEXT NOT NULL
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY,
+      amount DOUBLE PRECISION NOT NULL,
+      merchant TEXT NOT NULL,
+      category TEXT NOT NULL,
+      date TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'manual',
+      kind TEXT NOT NULL DEFAULT 'debit',
+      note TEXT,
+      ref_id TEXT,
+      created_at TEXT NOT NULL
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS expense_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     )
   `;
 }
@@ -883,4 +971,232 @@ export async function deleteServerInvestment(id: string): Promise<void> {
   const sqlite = await getSqliteDb();
   sqlite.prepare("DELETE FROM investment_logs WHERE investment_id = ?").run(id);
   sqlite.prepare("DELETE FROM investments WHERE id = ?").run(id);
+}
+
+export async function listServerExpenses(): Promise<Expense[]> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    const rows = (await sql`
+      SELECT id, amount, merchant, category, date, source, kind, note, ref_id, created_at
+      FROM expenses
+      ORDER BY date DESC, created_at DESC
+      LIMIT 300
+    `) as ExpenseRow[];
+    return rows.map(rowToExpense);
+  }
+
+  const sqlite = await getSqliteDb();
+  const rows = sqlite
+    .prepare(
+      "SELECT id, amount, merchant, category, date, source, kind, note, ref_id, created_at FROM expenses ORDER BY date DESC, created_at DESC LIMIT 300",
+    )
+    .all() as ExpenseRow[];
+  return rows.map(rowToExpense);
+}
+
+export async function upsertServerExpense(expense: Expense): Promise<void> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    await sql`
+      INSERT INTO expenses (id, amount, merchant, category, date, source, kind, note, ref_id, created_at)
+      VALUES (
+        ${expense.id},
+        ${expense.amount},
+        ${expense.merchant},
+        ${expense.category},
+        ${expense.date},
+        ${expense.source},
+        ${expense.kind},
+        ${expense.note ?? null},
+        ${expense.refId ?? null},
+        ${expense.createdAt}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        amount = EXCLUDED.amount,
+        merchant = EXCLUDED.merchant,
+        category = EXCLUDED.category,
+        date = EXCLUDED.date,
+        source = EXCLUDED.source,
+        kind = EXCLUDED.kind,
+        note = EXCLUDED.note
+    `;
+    return;
+  }
+
+  const sqlite = await getSqliteDb();
+  sqlite
+    .prepare(`
+      INSERT INTO expenses (id, amount, merchant, category, date, source, kind, note, ref_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        amount = excluded.amount,
+        merchant = excluded.merchant,
+        category = excluded.category,
+        date = excluded.date,
+        source = excluded.source,
+        kind = excluded.kind,
+        note = excluded.note
+    `)
+    .run(
+      expense.id,
+      expense.amount,
+      expense.merchant,
+      expense.category,
+      expense.date,
+      expense.source,
+      expense.kind,
+      expense.note ?? null,
+      expense.refId ?? null,
+      expense.createdAt,
+    );
+}
+
+export async function ingestServerExpenses(
+  drafts: ExpenseDraft[],
+): Promise<{ added: Expense[]; skippedDuplicates: number }> {
+  if (drafts.length === 0) return { added: [], skippedDuplicates: 0 };
+
+  const existing = await listServerExpenses();
+  const seenRefs = new Set(
+    existing.map((e) => e.refId).filter((r): r is string => Boolean(r)),
+  );
+
+  const added: Expense[] = [];
+  let skippedDuplicates = 0;
+
+  for (const draft of drafts) {
+    if (draft.refId && seenRefs.has(draft.refId)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    if (draft.refId) seenRefs.add(draft.refId);
+
+    const record: Expense = {
+      id: globalThis.crypto?.randomUUID?.() ?? `exp_${Date.now()}_${added.length}`,
+      amount: Math.round(draft.amount * 100) / 100,
+      merchant: draft.merchant.trim() || "Expense",
+      category: draft.category,
+      date: draft.date,
+      source: draft.source,
+      kind: draft.kind,
+      note: draft.note ?? null,
+      refId: draft.refId ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    await upsertServerExpense(record);
+    added.push(record);
+  }
+
+  return { added, skippedDuplicates };
+}
+
+export async function deleteServerExpense(id: string): Promise<void> {
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    await sql`DELETE FROM expenses WHERE id = ${id}`;
+    return;
+  }
+
+  const sqlite = await getSqliteDb();
+  sqlite.prepare("DELETE FROM expenses WHERE id = ?").run(id);
+}
+
+export async function getServerExpenseSettings(): Promise<ExpenseSettings> {
+  const map = new Map<string, string>();
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    const rows = (await sql`
+      SELECT key, value FROM expense_settings
+    `) as Array<{ key: string; value: string }>;
+    for (const r of rows) map.set(r.key, r.value);
+  } else {
+    const sqlite = await getSqliteDb();
+    const rows = sqlite
+      .prepare("SELECT key, value FROM expense_settings")
+      .all() as Array<{ key: string; value: string }>;
+    for (const r of rows) map.set(r.key, r.value);
+  }
+
+  const budgetVal = Number(map.get("monthly_budget"));
+  const salaryVal = Number(map.get("monthly_salary"));
+  return {
+    monthlyBudget: Number.isFinite(budgetVal) && budgetVal > 0 ? budgetVal : null,
+    monthlySalary: Number.isFinite(salaryVal) && salaryVal > 0 ? salaryVal : null,
+    salaryAccountDigits: normalizeAccountDigits(map.get("salary_account_digits")),
+    strictAccountFilter: map.get("strict_account_filter") === "1",
+  };
+}
+
+export async function updateServerExpenseSettings(
+  patch: Partial<ExpenseSettings>,
+): Promise<ExpenseSettings> {
+  const nowIso = new Date().toISOString();
+  const entries: Array<[string, string | null]> = [];
+
+  if ("monthlyBudget" in patch) {
+    const b = patch.monthlyBudget;
+    entries.push(["monthly_budget", b && b > 0 ? String(Math.round(b)) : null]);
+  }
+  if ("monthlySalary" in patch) {
+    const s = patch.monthlySalary;
+    entries.push(["monthly_salary", s && s > 0 ? String(Math.round(s)) : null]);
+  }
+  if ("salaryAccountDigits" in patch) {
+    entries.push(["salary_account_digits", normalizeAccountDigits(patch.salaryAccountDigits)]);
+  }
+  if ("strictAccountFilter" in patch) {
+    entries.push(["strict_account_filter", patch.strictAccountFilter ? "1" : null]);
+  }
+
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgTable(sql);
+    for (const [key, value] of entries) {
+      if (value === null) {
+        await sql`DELETE FROM expense_settings WHERE key = ${key}`;
+      } else {
+        await sql`
+          INSERT INTO expense_settings (key, value, updated_at)
+          VALUES (${key}, ${value}, ${nowIso})
+          ON CONFLICT (key) DO UPDATE SET
+            value = EXCLUDED.value,
+            updated_at = EXCLUDED.updated_at
+        `;
+      }
+    }
+  } else {
+    const sqlite = await getSqliteDb();
+    const delStmt = sqlite.prepare("DELETE FROM expense_settings WHERE key = ?");
+    const upsertStmt = sqlite.prepare(`
+      INSERT INTO expense_settings (key, value, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET
+        value = excluded.value,
+        updated_at = excluded.updated_at
+    `);
+    for (const [key, value] of entries) {
+      if (value === null) delStmt.run(key);
+      else upsertStmt.run(key, value, nowIso);
+    }
+  }
+
+  return getServerExpenseSettings();
+}
+
+export async function getServerMonthlyBudget(): Promise<number | null> {
+  const settings = await getServerExpenseSettings();
+  return settings.monthlyBudget;
+}
+
+export async function setServerMonthlyBudget(budget: number | null): Promise<void> {
+  await updateServerExpenseSettings({ monthlyBudget: budget });
 }

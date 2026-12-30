@@ -14,6 +14,7 @@ import {
   Minimize2,
   Pencil,
   Plus,
+  Receipt,
   Smartphone,
   Timer,
   Trash2,
@@ -569,6 +570,14 @@ export function TaskTracker() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <Link
+            href="/expenses"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
+          >
+            <Receipt className="size-3.5" />
+            Expenses
+          </Link>
+
           <Link
             href="/invest"
             className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-950"
